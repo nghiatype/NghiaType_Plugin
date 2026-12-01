@@ -1,6 +1,6 @@
 # NghiaType Plugin
 
-![Version](https://img.shields.io/badge/version-2.1.0-49632C) ![FontLab](https://img.shields.io/badge/FontLab-8%20%7C%209%20experimental-555555) ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Vietnamese-555555)
+![Version](https://img.shields.io/badge/version-2.1.1-49632C) ![FontLab](https://img.shields.io/badge/FontLab-8%20%7C%209%20experimental-555555) ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Vietnamese-555555)
 
 [English](#english) · [Tiếng Việt](#tiếng-việt) · [Download](https://github.com/nghiatype/NghiaType_Plugin/releases/latest) · [DEVLOG](DEVLOG.md)
 
@@ -10,7 +10,7 @@
 
 NghiaType started as the Vietnamese Kerning Assistant and grew into a toolkit for Latin and Vietnamese type design. It brings glyph creation, kerning, OpenType editing, language coverage and font quality checks into one workspace, while using FontLab's native workflows wherever possible.
 
-Version **2.1.0** · Released December 1, 2026 · English and Vietnamese UI
+Version **2.1.1** · Released December 1, 2026 · English and Vietnamese UI
 
 ### Workspaces
 
@@ -29,7 +29,7 @@ Version **2.1.0** · Released December 1, 2026 · English and Vietnamese UI
 
 #### 1. Download and extract
 
-Download `NghiaTypePlugin-2.1.0.zip` from [GitHub Releases](https://github.com/nghiatype/NghiaType_Plugin/releases/latest) and extract the entire folder. Do not move `NghiaType.py` away from its companion folders.
+Download `NghiaTypePlugin-2.1.1.zip` from [GitHub Releases](https://github.com/nghiatype/NghiaType_Plugin/releases/latest) and extract the entire folder. Do not move `NghiaType.py` away from its companion folders.
 
 #### 2. Install the NghiaType encoding in FontLab 8
 
@@ -91,7 +91,7 @@ A review finding is not necessarily an export error. Use an independent validato
 
 For tools that edit fonts, use **Scan → Preview / Review → Apply**. Review selected changes, back up your font and save manually in FontLab. Some guarded writers require preflight checks or a saved test copy. NghiaType does not automatically save or compile fonts.
 
-To check for updates, open **Settings → Check for updates**. The plugin checks GitHub stable releases and opens the release page when a newer version is available. It does not automatically download or install updates.
+To check for updates, open **Settings → Check for updates**. The plugin checks GitHub stable releases. When a newer release has a matching ZIP asset, **Download** opens the ZIP download in your browser and **View releases** opens the release notes. If no matching ZIP is available, you can still open the release page. Updates are installed manually; the plugin never overwrites its own files.
 
 ### Compatibility
 
@@ -115,7 +115,7 @@ When reporting an issue, include your FontLab version, operating system, workspa
 
 NghiaType khởi đầu là công cụ hỗ trợ kerning tiếng Việt, sau đó phát triển thành bộ công cụ dành cho thiết kế chữ Latin và tiếng Việt. Plugin tập hợp các công việc tạo glyph, kerning, chỉnh sửa OpenType, kiểm tra độ phủ ngôn ngữ và chất lượng font trong một giao diện thống nhất, tận dụng các chức năng native của FontLab.
 
-Phiên bản **2.1.0** · Phát hành ngày 01/12/2026 · Giao diện tiếng Anh và tiếng Việt
+Phiên bản **2.1.1** · Phát hành ngày 01/12/2026 · Giao diện tiếng Anh và tiếng Việt
 
 ### Các module
 
@@ -134,7 +134,7 @@ Phiên bản **2.1.0** · Phát hành ngày 01/12/2026 · Giao diện tiếng An
 
 #### 1. Tải và giải nén
 
-Tải `NghiaTypePlugin-2.1.0.zip` tại [GitHub Releases](https://github.com/nghiatype/NghiaType_Plugin/releases/latest), sau đó giải nén toàn bộ thư mục. Không tách riêng `NghiaType.py` khỏi các thư mục đi kèm.
+Tải `NghiaTypePlugin-2.1.1.zip` tại [GitHub Releases](https://github.com/nghiatype/NghiaType_Plugin/releases/latest), sau đó giải nén toàn bộ thư mục. Không tách riêng `NghiaType.py` khỏi các thư mục đi kèm.
 
 #### 2. Cài encoding NghiaType vào FontLab 8
 
@@ -196,7 +196,7 @@ Mục cần xem xét không nhất thiết là lỗi khi xuất font. Hãy dùng
 
 Với các công cụ có chức năng chỉnh sửa font, sử dụng **Scan → Preview / Review → Apply**. Kiểm tra các thay đổi đã chọn, sao lưu font và chủ động lưu trong FontLab. Một số thao tác ghi cần kiểm tra trước hoặc bản sao đã lưu. NghiaType không tự lưu hay compile font.
 
-Để kiểm tra bản cập nhật, vào **Settings → Check for updates** (Cài đặt → Kiểm tra cập nhật). Plugin kiểm tra bản phát hành ổn định trên GitHub và mở trang Release nếu có phiên bản mới hơn. Plugin không tự tải hay cài đặt bản cập nhật.
+Để kiểm tra bản cập nhật, vào **Settings → Check for updates** (Cài đặt → Kiểm tra cập nhật). Plugin kiểm tra bản phát hành ổn định trên GitHub. Khi có phiên bản mới hơn với file ZIP phù hợp, **Tải xuống** mở liên kết tải ZIP trong trình duyệt và **Xem bản phát hành** mở ghi chú phát hành. Nếu chưa có ZIP phù hợp, bạn vẫn có thể mở trang Release. Việc cài đặt bản cập nhật thực hiện thủ công; plugin không tự ghi đè file của chính nó.
 
 ### Tương thích
 

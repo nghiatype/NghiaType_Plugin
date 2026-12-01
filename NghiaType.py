@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-#FLM: NghiaType Plugin 2.1.0
+#FLM: NghiaType Plugin 2.1.1
 """NghiaType Tools V3: consolidated Native and OpenType kerning workflow.
 
 PythonQt / FontLab 8 (FL9 support remains experimental).
@@ -47,7 +47,7 @@ import traceback
 import unicodedata
 
 
-PUBLIC_VERSION = "2.1.0"
+PUBLIC_VERSION = "2.1.1"
 RELEASE_DATE = "01.12.2026"
 SHELL_VERSION = PUBLIC_VERSION
 NATIVE_GUI_FILENAME = "NativeUI.py"
@@ -1007,19 +1007,21 @@ def start_gui(fontlab, QtCore, QtGui):
             import queue
             import threading
             updater = load_exact_readonly_module(companion_script_hint('UpdateChecker.py'),
-                'UpdateChecker.py', '_nghiatype_update_checker', ('check_latest',))
+                'UpdateChecker.py', '_nghiatype_update_checker', ('check_latest_details',))
             update_line=Q.QFrame(); update_line.setFixedHeight(1); update_line.setStyleSheet('background:'+C['outlineVariant']+';border:0;'); l.addWidget(update_line)
             l.addWidget(self.heading(_nt_tr('Plugin Update'),15))
             installed_note=self.paragraph(_nt_tr('Installed version: %s') % PUBLIC_VERSION); l.addWidget(installed_note)
             update_status=self.paragraph(_nt_tr('Check for the latest stable release on GitHub.')); l.addWidget(update_status)
             update_row=Q.QHBoxLayout(); update_row.setSpacing(8); l.addLayout(update_row)
             check_update=_nt_new(Q.QPushButton, _nt_tr('Check for updates')); comp.button_style(check_update,C,True); check_update.setAutoDefault(False); check_update.setDefault(False); check_update.setFixedHeight(comp.SEGMENT); comp.button_icon(check_update,QtCore,Q,self.system_icon_font_family,'\uE72C',C['onPrimary'], gap=4); update_row.addWidget(check_update,1)
+            download_update=_nt_new(Q.QPushButton, _nt_tr('Download update')); comp.button_style(download_update,C,True); download_update.setAutoDefault(False); download_update.setDefault(False); download_update.setFixedHeight(comp.SEGMENT); comp.button_icon(download_update,QtCore,Q,self.system_icon_font_family,'\uE896',C['onPrimary'], gap=4); update_row.addWidget(download_update,1); download_update.hide()
             view_release=_nt_new(Q.QPushButton, _nt_tr('View releases')); comp.button_style(view_release,C); view_release.setAutoDefault(False); view_release.setDefault(False); view_release.setFixedHeight(comp.SEGMENT); update_row.addWidget(view_release,1); view_release.hide()
-            update_result=queue.Queue(); update_state={'url':updater.RELEASES_URL, 'deadline':0.0, 'worker':None, 'available':False}
+            update_result=queue.Queue(); update_state={'url':updater.RELEASES_URL, 'download_url':'', 'deadline':0.0, 'worker':None, 'available':False}
             update_timer=QtCore.QTimer(dialog)
             def show_update_result(result):
-                state, version, url = result
+                state, version, url, download_url = result
                 update_state['url']=url
+                update_state['download_url']=download_url if state=='available' else ''
                 messages={
                     'available': _nt_tr('Update available: %s') % version,
                     'current': _nt_tr('You are up to date (%s).') % version,
@@ -1031,12 +1033,15 @@ def start_gui(fontlab, QtCore, QtGui):
                 }
                 _nt_ui(update_status,'setText',messages.get(state,messages['network']))
                 update_state['available']=state=='available'
+                has_download=bool(update_state['download_url'])
+                download_update.setVisible(has_download)
+                check_update.setVisible(not has_download)
                 view_release.setVisible(update_state['available'])
             def poll_update(*a):
                 try: result=update_result.get_nowait()
                 except queue.Empty:
                     if time.monotonic() < update_state['deadline']: return
-                    update_timer.stop(); show_update_result(('network','',updater.RELEASES_URL)); check_update.setEnabled(True); return
+                    update_timer.stop(); show_update_result(('network','',updater.RELEASES_URL,'')); check_update.setEnabled(True); return
                 update_timer.stop(); show_update_result(result); check_update.setEnabled(True)
             def check_now(*a):
                 worker=update_state['worker']
@@ -1046,21 +1051,25 @@ def start_gui(fontlab, QtCore, QtGui):
                 while True:
                     try: update_result.get_nowait()
                     except queue.Empty: break
-                update_state['available']=False; view_release.hide()
+                update_state['available']=False; update_state['download_url']=''; download_update.hide(); view_release.hide(); check_update.show()
                 check_update.setEnabled(False); _nt_ui(update_status,'setText',_nt_tr('Checking for updates...'))
                 update_state['deadline']=time.monotonic()+12
                 def fetch():
-                    try: result=updater.check_latest(PUBLIC_VERSION)
-                    except Exception: result=('network','',updater.RELEASES_URL)
+                    try: result=updater.check_latest_details(PUBLIC_VERSION)
+                    except Exception: result=('network','',updater.RELEASES_URL,'')
                     update_result.put(result)
                 worker=threading.Thread(target=fetch,daemon=True); update_state['worker']=worker
                 try: worker.start(); update_timer.start(150)
-                except Exception: update_timer.stop(); show_update_result(('network','',updater.RELEASES_URL)); check_update.setEnabled(True)
+                except Exception: update_timer.stop(); show_update_result(('network','',updater.RELEASES_URL,'')); check_update.setEnabled(True)
             def open_release(*a):
                 if not update_state['available']: return
                 if not Q.QDesktopServices.openUrl(QtCore.QUrl(update_state['url'])):
                     _nt_ui(update_status,'setText',_nt_tr('Could not open the browser. Visit GitHub Releases manually.'))
-            update_timer.timeout.connect(poll_update); check_update.clicked.connect(check_now); view_release.clicked.connect(open_release)
+            def open_download(*a):
+                if not update_state['available'] or not update_state['download_url']: return
+                if not Q.QDesktopServices.openUrl(QtCore.QUrl(update_state['download_url'])):
+                    _nt_ui(update_status,'setText',_nt_tr('Could not open the browser. Visit GitHub Releases manually.'))
+            update_timer.timeout.connect(poll_update); check_update.clicked.connect(check_now); download_update.clicked.connect(open_download); view_release.clicked.connect(open_release)
             dialog.finished.connect(lambda *a:update_timer.stop())
             foot=band('settingsFooter'); foot.setSizePolicy(Q.QSizePolicy.Preferred,Q.QSizePolicy.Fixed)
             fr=Q.QHBoxLayout(foot); fr.setContentsMargins(20,6,20,6); fr.setSpacing(8); root.addWidget(foot)

@@ -1206,6 +1206,7 @@
     "Plugin Update": "Plugin Update",
     "Installed version: %s": "Installed version: %s",
     "Check for the latest stable release on GitHub.": "Check for the latest stable release on GitHub.",
+    "Download update": "Download",
     "Check for updates": "Check for updates",
     "View releases": "View releases",
     "Update available: %s": "Update available: %s",
