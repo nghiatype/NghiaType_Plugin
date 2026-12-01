@@ -1,6 +1,6 @@
 # NghiaType Plugin
 
-![Version](https://img.shields.io/badge/version-2.1.1-49632C) ![FontLab](https://img.shields.io/badge/FontLab-8%20%7C%209%20experimental-555555) ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Vietnamese-555555)
+![Version](https://img.shields.io/badge/version-2.1.2-49632C) ![FontLab](https://img.shields.io/badge/FontLab-8%20%7C%209%20experimental-555555) ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Vietnamese-555555)
 
 [English](#english) · [Tiếng Việt](#tiếng-việt) · [Download](https://github.com/nghiatype/NghiaType_Plugin/releases/latest) · [DEVLOG](DEVLOG.md)
 
@@ -10,7 +10,7 @@
 
 NghiaType started as the Vietnamese Kerning Assistant and grew into a toolkit for Latin and Vietnamese type design. It brings glyph creation, kerning, OpenType editing, language coverage and font quality checks into one workspace, while using FontLab's native workflows wherever possible.
 
-Version **2.1.1** · Released December 1, 2026 · English and Vietnamese UI
+Version **2.1.2** · Released December 1, 2026 · English and Vietnamese UI
 
 ### Workspaces
 
@@ -29,7 +29,7 @@ Version **2.1.1** · Released December 1, 2026 · English and Vietnamese UI
 
 #### 1. Download and extract
 
-Download `NghiaTypePlugin-2.1.1.7z` from [GitHub Releases](https://github.com/nghiatype/NghiaType_Plugin/releases/latest) and extract the entire folder with 7-Zip. Do not move `NghiaType.py` away from its companion folders.
+Download `NghiaTypePlugin-2.1.2.7z` from [GitHub Releases](https://github.com/nghiatype/NghiaType_Plugin/releases/latest) and extract the entire folder with 7-Zip. Do not move `NghiaType.py` away from its companion folders.
 
 #### 2. Install the NghiaType encoding in FontLab 8
 
@@ -85,6 +85,8 @@ Version 2.1.0 introduces a dedicated workspace for read-only variable font sourc
 
 Axes Profile provides 1D Tracks, a 2D Map and interactive glyph previews. Select a master, named instance or custom axis location, then enter a glyph name or Unicode character, such as `ấ`, `acircumflexacute` or `uni1EA5`. Composite interpolation previews remain experimental.
 
+In 2.1.2, glyph previews support sparse master sets and component-based glyphs when FontLab returns no interpolated outlines. Click a master or instance marker to preview its stored location; switch between 1D and 2D without rescanning. The preview retains a stable baseline and scale, with advance width shown below the glyph. Mouse-wheel scrolling no longer changes the axis sliders or dropdown values. Variable Check is disabled when the active font has no variation axes or no font is open.
+
 A review finding is not necessarily an export error. Use an independent validator such as [Fontspector](https://fontspector.com/) for exported fonts.
 
 ### Everyday workflow and updates
@@ -115,7 +117,7 @@ When reporting an issue, include your FontLab version, operating system, workspa
 
 NghiaType khởi đầu là công cụ hỗ trợ kerning tiếng Việt, sau đó phát triển thành bộ công cụ dành cho thiết kế chữ Latin và tiếng Việt. Plugin tập hợp các công việc tạo glyph, kerning, chỉnh sửa OpenType, kiểm tra độ phủ ngôn ngữ và chất lượng font trong một giao diện thống nhất, tận dụng các chức năng native của FontLab.
 
-Phiên bản **2.1.1** · Phát hành ngày 01/12/2026 · Giao diện tiếng Anh và tiếng Việt
+Phiên bản **2.1.2** · Phát hành ngày 01/12/2026 · Giao diện tiếng Anh và tiếng Việt
 
 ### Các module
 
@@ -134,7 +136,7 @@ Phiên bản **2.1.1** · Phát hành ngày 01/12/2026 · Giao diện tiếng An
 
 #### 1. Tải và giải nén
 
-Tải `NghiaTypePlugin-2.1.1.7z` tại [GitHub Releases](https://github.com/nghiatype/NghiaType_Plugin/releases/latest), sau đó dùng 7-Zip giải nén toàn bộ thư mục. Không tách riêng `NghiaType.py` khỏi các thư mục đi kèm.
+Tải `NghiaTypePlugin-2.1.2.7z` tại [GitHub Releases](https://github.com/nghiatype/NghiaType_Plugin/releases/latest), sau đó dùng 7-Zip giải nén toàn bộ thư mục. Không tách riêng `NghiaType.py` khỏi các thư mục đi kèm.
 
 #### 2. Cài encoding NghiaType vào FontLab 8
 
@@ -189,6 +191,8 @@ Phiên bản 2.1.0 bổ sung module kiểm tra source variable font, không ghi 
 - Axis & Instance Audit — phạm vi trục, giá trị mặc định, tọa độ master và named instance.
 
 Axes Profile cung cấp thanh trục 1D, bản đồ 2D và xem trước glyph tương tác. Chọn master, named instance hoặc vị trí trục tùy chỉnh, sau đó nhập ký tự Unicode hoặc tên glyph, ví dụ `ấ`, `acircumflexacute` hoặc `uni1EA5`. Xem trước nội suy composite vẫn là tính năng thử nghiệm.
+
+Ở phiên bản 2.1.2, Glyph Preview hỗ trợ tập master thưa (Sparse Masters) và glyph ghép component khi FontLab không trả về outline nội suy. Bấm trực tiếp marker master hoặc instance để xem trước tại tọa độ đã lưu; chuyển giữa 1D và 2D mà không cần quét lại. Preview giữ baseline và tỷ lệ ổn định, hiển thị advance width bên dưới glyph. Lăn chuột không còn tự đổi giá trị slider hoặc dropdown. Variable Check bị vô hiệu hóa khi font hiện tại không có trục biến thiên hoặc chưa mở font.
 
 Mục cần xem xét không nhất thiết là lỗi khi xuất font. Hãy dùng công cụ kiểm tra độc lập như [Fontspector](https://fontspector.com/) để kiểm tra font đã xuất.
 

@@ -111,6 +111,9 @@ def create_tab(host,fl,QtCore,Q):
         if fn: b.clicked.connect(fn)
         return b
     class VariableCombo(Q.QComboBox):
+        def wheelEvent(self,event):
+            # Scroll the surrounding workspace, not the selected axis.
+            event.ignore()
         # Same native chevron pattern as Feature Desk; no Windows combo frame.
         def showPopup(self):
             comp.prepare_combo_popup(self,QtCore,Q)
@@ -281,7 +284,7 @@ def create_tab(host,fl,QtCore,Q):
     for control in (pvoutline,):
         control.setFixedHeight(comp.ACTION); control.setFont(host.theme.native_font(Q,host.ui_font_family,13,False)); control.setAutoDefault(False)
     ui(pvoutline,'setToolTip',tr('Toggle artwork and outline.'))
-    pvview=Q.QGraphicsView(); pvscene=Q.QGraphicsScene(pvview); pvview.setScene(pvscene); pvview.setMinimumHeight(120); pvview.setSizePolicy(Q.QSizePolicy.Expanding,Q.QSizePolicy.Expanding); pvview.setFrameShape(Q.QFrame.NoFrame); pvview.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff); pvview.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff); pvview.setRenderHint(Q.QPainter.Antialiasing,True); pl.addWidget(pvview,1)
+    pvview=Q.QGraphicsView(); pvscene=Q.QGraphicsScene(pvview); pvview.setScene(pvscene); pvview.setMinimumHeight(120); pvview.setSizePolicy(Q.QSizePolicy.Expanding,Q.QSizePolicy.Expanding); pvview.setFrameShape(Q.QFrame.NoFrame); pvview.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff); pvview.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff); pvview.setRenderHint(Q.QPainter.Antialiasing,True); pvview.setAlignment(QtCore.Qt.AlignLeft|QtCore.Qt.AlignTop); pl.addWidget(pvview,1)
     preview_footer,pf=section(pl,vertical=True,footer=True); pvnote=small_label('',11); pf.addWidget(pvnote); pvnote.hide(); pvchips=Q.QWidget(); pvchip_l=Q.QVBoxLayout(pvchips); pvchip_l.setContentsMargins(0,0,0,0); pvchip_l.setSpacing(5); pf.addWidget(pvchips); pvchips.hide(); preview_footer.hide()
 
     location_card,location_layout=workspace_panel(); rl.addWidget(location_card,0); location_card.setSizePolicy(Q.QSizePolicy.Ignored,Q.QSizePolicy.Fixed); location_card.hide(); locbar,lb=section(location_layout); locsearch=Q.QLineEdit(); ui(locsearch,'setPlaceholderText',tr('Find location')); search_style(locsearch); lb.addWidget(locsearch,1); loctype=Q.QComboBox(); [ui(loctype,'addItem',tr(v)) for v in ('All','Master','Instance')]; loctype.hide(); location_type_bar,location_type_buttons=compact_segments(lb,('All','Master','Instance'),lambda i:set_location_type(i)); clearcoord=button('Clear',legend_l,lambda *a:clear_axis_filter()); clearcoord.setFixedHeight(comp.CONTROL); clearcoord.hide(); locbar.hide()
@@ -479,6 +482,12 @@ def create_tab(host,fl,QtCore,Q):
         if bool(read(mapmode,'isChecked',False)): draw_map()
         else: pick_axis(state['axis'])
     def pick_axis(i,coords=None,kind=None):
+        if coords is not None:
+            state.pop('drag_source_cache',None)
+            r=state['results'].get(7); prior=preview_target()
+            candidates=[e for e in axis_source(i) if e[0]==kind and e[2][i] in coords]
+            chosen=views.nearest_location(candidates,r['axes'],prior[2] if prior else None,kind) if r else None
+            if chosen: state.update(preview_location=chosen,custom_coordinates=None)
         state.update(axis=i,coords=coords,kind=kind,map_selected=None);
         for j,card in enumerate(state.get('rail_cards',[])): style_rail(card,j==i)
         for b,j,marker_kind,vals in state.get('rail_markers',[]):
@@ -500,27 +509,41 @@ def create_tab(host,fl,QtCore,Q):
             b.setText(fallback)
     def axis_tag(a):
         c=colors(); tag=small_label(a['tag'],11); tag.setWordWrap(False); tag.setStyleSheet('QLabel{background:%s;color:%s;border:0;border-radius:5px;padding:3px 5px;font-size:11px;}'%(c['surfaceContainer'],c['onSurfaceVariant'])); return tag
+    class PreviewSlider(Q.QSlider):
+        def wheelEvent(self,event):
+            # Only deliberate click/drag or keyboard input changes a coordinate.
+            event.ignore()
     def add_preview_slider(layout, i, a):
         lo,default,hi=a['design']; c=colors()
         if not lo<hi: return
         row=Q.QHBoxLayout(); row.setSpacing(8); layout.addLayout(row)
         lab=small_label('',13,True,'primary'); lab.setWordWrap(False); lab.setMinimumWidth(54); lab.setAlignment(QtCore.Qt.AlignRight|QtCore.Qt.AlignVCenter)
-        slider=Q.QSlider(QtCore.Qt.Horizontal); slider.setObjectName('variablePreviewSlider'); slider.setFixedHeight(32)
+        slider=PreviewSlider(QtCore.Qt.Horizontal); slider.setObjectName('variablePreviewSlider'); slider.setFixedHeight(32)
         slider.setStyleSheet(comp.preview_slider_style(c))
         slider.setRange(0,views.PREVIEW_STEPS); slider.setTracking(True); row.addWidget(slider,1); row.addWidget(lab)
         ui(slider,'setToolTip',tr('Drag to change the preview coordinate.'))
         state.setdefault('preview_sliders',[]).append((i,a,slider,lab))
         slider.valueChanged.connect(lambda v,i=i,a=a:change_preview_axis(i,views.preview_value(a['design'],int(v))))
-        slider.sliderReleased.connect(lambda *a:schedule_preview(0))
+        slider.sliderPressed.connect(begin_preview_drag)
+        slider.sliderReleased.connect(end_preview_drag)
+    def begin_preview_drag(*args):
+        # Only plain numeric source data is cached, for this gesture alone.
+        state['drag_source_cache']={}
+    def end_preview_drag(*args):
+        state.pop('drag_source_cache',None)
+        schedule_preview(0)  # Final frame always reads the live source again.
     def sync_preview_sliders():
         r=state['results'].get(7)
         if not r: return
         target=preview_target(); cs=target[2] if target else tuple(a['design'][1] for a in r['axes'])
         for i,a,slider,lab in state.get('preview_sliders',[]):
             if i>=len(cs): continue
-            slider.blockSignals(True)
-            try: slider.setValue(views.preview_position(a['design'],cs[i])); text(lab,'%g'%cs[i])
-            finally: slider.blockSignals(False)
+            pos=views.preview_position(a['design'],cs[i]); value='%g'%cs[i]
+            if int(read(slider,'value',-1))!=pos:
+                slider.blockSignals(True)
+                try: slider.setValue(pos)
+                finally: slider.blockSignals(False)
+            if str(read(lab,'text',''))!=value: text(lab,value)
         sync_map_cursor()
     def change_preview_axis(i,value):
         r=state['results'].get(7)
@@ -533,17 +556,15 @@ def create_tab(host,fl,QtCore,Q):
         try: preview.custom_values(r['axes'],coordinates)
         except Exception as exc: preview_note(tr_message(exc)); return
         if state.get('custom_coordinates')==coordinates: return
-        locations.blockSignals(True)
-        try: locations.clearSelection(); locations.setCurrentItem(None)
-        except Exception: pass
-        finally: locations.blockSignals(False)
+        if state.get('custom_coordinates') is None:
+            locations.blockSignals(True)
+            try: locations.clearSelection(); locations.setCurrentItem(None)
+            except Exception: pass
+            finally: locations.blockSignals(False)
         state['custom_coordinates']=coordinates
-        if bool(read(mapmode,'isChecked',False)):
-            x,y=map_axes(); fixed={i:v for i,v in enumerate(coordinates) if i not in (x,y)}
-            previous=state.get('map_fixed',{}); changed=any(previous.get(i)!=v for i,v in fixed.items())
-            if changed or state.get('map_selected') is not None:
-                state['map_fixed'].update(fixed); state['map_selected']=None; draw_map()
-        update_preview_target(); schedule_preview(100, coalesce=True)
+        # Preview coordinates are continuous; plotted source locations are not.
+        # Do not rebuild the map, table or marker widgets during a drag.
+        update_preview_target(); schedule_preview(50, coalesce=True)
     class AxisCard(Q.QFrame):
         """The whole non-control area selects the axis, not just its title."""
         def __init__(self,index):
@@ -577,7 +598,7 @@ def create_tab(host,fl,QtCore,Q):
                     lab=Q.QLabel(rail); lab.setGeometry(x-8,0,16,16); comp.label_icon(lab,QtCore,Q,host.system_icon_font_family,comp.AXIS_MARKERS['Default'][0],c['primary'],comp.AXIS_MARKER_SIZE,comp.AXIS_MARKERS['Default'][1]); lab.setToolTip(tr(marker_help['Default'])+' '+('%g'%d))
                 for kind,y in (('Master',23),('Instance',49)):
                     for x,vals,count in model.marker_clusters(axis_source(i),i,a['design'],kind,width=span,gap=16):
-                        b=Q.QPushButton(rail); b.setGeometry(x+12-8,y-8,16,16); ui(b,'setToolTip',tr(marker_help[kind])+'\n'+tr('%s: %s · %d location(s)')%(tr(kind),', '.join('%g'%v for v in vals),count)); marker_style(b,kind,i==state['axis'] and state.get('kind')==kind and state.get('coords') is not None and any(v in state['coords'] for v in vals),c['surfaceContainerLow'] if i==state['axis'] else c['surfaceContainerLowest']); state['rail_markers'].append((b,i,kind,tuple(vals)))
+                        b=Q.QPushButton(rail); b.setGeometry(x+12-8,y-8,16,16); ui(b,'setToolTip',tr(marker_help[kind])+'\n'+tr('Click to preview the nearest stored location; choose other locations in the table.')+'\n'+tr('%s: %s · %d location(s)')%(tr(kind),', '.join('%g'%v for v in vals),count)); marker_style(b,kind,i==state['axis'] and state.get('kind')==kind and state.get('coords') is not None and any(v in state['coords'] for v in vals),c['surfaceContainerLow'] if i==state['axis'] else c['surfaceContainerLowest']); state['rail_markers'].append((b,i,kind,tuple(vals)))
                         b.clicked.connect(lambda *args,i=i,vals=tuple(vals),kind=kind:pick_axis(i,vals,kind))
                 add_preview_slider(cl,i,a)
                 l.addWidget(card)
@@ -597,7 +618,7 @@ def create_tab(host,fl,QtCore,Q):
     def map_axes(): return int(read(mapx,'currentIndex',0)),int(read(mapy,'currentIndex',1))
     def map_entries():
         r=state['results'].get(7); aa=r['axes'] if r else []; x,y=map_axes()
-        return views.map_slice(state['entries'],aa,x,y,state.get('map_fixed',{})) if len(aa)>=2 else []
+        return views.map_display_entries(state['entries'],aa,x,y,bool(read(slice_only,'isChecked',False))) if len(aa)>=2 else []
     def map_pair_changed(which):
         if state['busy'] or state['group']!=2: return
         r=state['results'].get(7); aa=r['axes'] if r else []
@@ -607,7 +628,12 @@ def create_tab(host,fl,QtCore,Q):
             w=mapy if which==0 else mapx; w.blockSignals(True); w.setCurrentIndex(next(i for i in range(len(aa)) if i!=x)); w.blockSignals(False)
         state.update(map_selected=None,coords=None,kind=None); build_map()
     def pick_map(entries):
-        state.update(map_selected=set(entries),coords=None,kind=None,custom_coordinates=None); draw_map()
+        state.pop('drag_source_cache',None)
+        r=state['results'].get(7); prior=preview_target()
+        chosen=views.nearest_location(entries,r['axes'],prior[2] if prior else None,'Master') if r else None
+        if chosen:
+            state.update(map_selected=set(entries),coords=None,kind=None,custom_coordinates=None,preview_location=chosen)
+            draw_map()
     def map_rect(canvas):
         return 46,16,max(1,int(read(canvas,'width',300))-80),max(1,int(read(canvas,'height',270))-64)
     def map_move(canvas,event):
@@ -625,11 +651,11 @@ def create_tab(host,fl,QtCore,Q):
             if read(event,'button')!=QtCore.Qt.LeftButton: return
             ox,oy,w,h=map_rect(self); pos=read(event,'pos'); px,py=read(pos,'x',0),read(pos,'y',0)
             if not (ox-8<=px<=ox+w+8 and oy-8<=py<=oy+h+8): return
-            state['map_dragging']=True; map_move(self,event); event.accept()
+            begin_preview_drag(); state['map_dragging']=True; map_move(self,event); event.accept()
         def mouseMoveEvent(self,event):
             if state.get('map_dragging') and read(event,'buttons',0) & QtCore.Qt.LeftButton: map_move(self,event); event.accept()
         def mouseReleaseEvent(self,event):
-            if state.pop('map_dragging',False): map_move(self,event); schedule_preview(0); event.accept()
+            if state.pop('map_dragging',False): map_move(self,event); end_preview_drag(); event.accept()
     class MapGuides(Q.QWidget):
         def __init__(self,parent):
             Q.QWidget.__init__(self,parent); self.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents,True); self.setAttribute(QtCore.Qt.WA_TranslucentBackground,True); self.point=None
@@ -665,7 +691,7 @@ def create_tab(host,fl,QtCore,Q):
             l.addWidget(host.paragraph(tr('At least two verified axes are needed.'))); l.addStretch(1); maparea.setWidget(w); return
         x,y=map_axes(); state['map_widgets']=[]
         target=preview_target(); cs=target[2] if target else tuple(a['design'][1] for a in aa)
-        state['map_fixed']={i:v for i,v in enumerate(cs) if i not in (x,y)}
+        state['map_fixed']={i:a['design'][1] for i,a in enumerate(aa) if i not in (x,y)}
         plot,plot_l=panel(); plot_l.setContentsMargins(8,8,8,8); plot_l.setSpacing(4); l.addWidget(plot,1)
         mapnote=small_label('',11); plot_l.addWidget(mapnote); state['map_note']=mapnote
         plot_l.addStretch(1); mapcanvas=MapCanvas(); canvas_width=max(250,int(read(left,'width',350))-58); canvas_height=max(270,min(360,int(read(maparea,'height',340))-100)); mapcanvas.setFixedSize(canvas_width,canvas_height); plot_l.addWidget(mapcanvas,0,QtCore.Qt.AlignHCenter); state['map_canvas']=mapcanvas; plot_l.addStretch(1)
@@ -703,37 +729,60 @@ def create_tab(host,fl,QtCore,Q):
         for px,py,rs in clusters:
             kinds={e[0] for e in rs}; mixed=len(kinds)>1; solid='Master' in kinds
             b=Q.QPushButton(canvas); b.setGeometry(ox+px-8,oy+py-8,16,16); marker_style(b,'Master' if solid else 'Instance',state.get('map_selected')==set(rs))
-            ui(b,'setToolTip',tr(marker_help['Master' if solid else 'Instance'])+'\n'+tr('%d location(s) · %s%s')%(len(rs),tr('Master + Instance' if mixed else next(iter(kinds))), '\n'+join_text('\n',(tr(e[0])+': '+e[1] for e in rs[:12])))); b.clicked.connect(lambda *a,rs=tuple(rs):pick_map(rs)); b.show(); widgets.append(b)
+            ui(b,'setToolTip',tr(marker_help['Master' if solid else 'Instance'])+'\n'+tr('Click to preview the nearest stored location; choose other locations in the table.')+'\n'+tr('%d location(s) · %s%s')%(len(rs),tr('Master + Instance' if mixed else next(iter(kinds))), '\n'+join_text('\n',(tr(e[0])+': '+e[1] for e in rs[:12])))); b.clicked.connect(lambda *a,rs=tuple(rs):pick_map(rs)); b.show(); widgets.append(b)
         cursor=Q.QLabel(canvas); cursor.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents,True); cursor.setAlignment(QtCore.Qt.AlignCenter); cursor.setStyleSheet('QLabel{background:transparent;border:0;}'); comp.label_icon(cursor,QtCore,Q,host.system_icon_font_family,comp.AXIS_PREVIEW_CURSOR,c['primary'],comp.AXIS_PREVIEW_CURSOR_SIZE,''); state['map_cursor']=cursor; widgets.append(cursor)
-        text(state['map_note'],tr('%d locations on slice')%len(entries)+' · '+tr('%d plotted')%sum(len(rs) for _,_,rs in clusters)); fill_locations(); sync_map_cursor()
+        text(state['map_note'],tr('%d locations on slice' if bool(read(slice_only,'isChecked',False)) else '%d projected locations')%len(entries)+' · '+tr('%d plotted')%sum(len(rs) for _,_,rs in clusters)); fill_locations(); sync_map_cursor()
     def update_axis_view(*args):
         if state['group']!=2 or state['busy']: return
-        on=bool(read(mapmode,'isChecked',False)); sync_segments(view_buttons,int(on)); rails.setVisible(not on); maptools.setVisible(on); maparea.setVisible(on); slice_only.setVisible(not on); state.update(map_selected=None,coords=None,kind=None)
+        on=bool(read(mapmode,'isChecked',False)); sync_segments(view_buttons,int(on)); rails.setVisible(not on); maptools.setVisible(on); maparea.setVisible(on); slice_only.setVisible(True); state.pop('drag_source_cache',None); state.update(map_selected=None,coords=None,kind=None)
         if on: build_map()
         else: build_rails()
     def preview_coordinates(axes=(),coordinates=(),advance=None):
-        while int(read(pvchip_l,'count',0)):
-            item=pvchip_l.takeAt(0); widget=read(item,'widget')
-            if widget is not None: widget.hide(); widget.deleteLater()
-        pvchips.setVisible(bool(coordinates)); preview_footer.setVisible(bool(coordinates) or bool(read(pvnote,'text',''))); c=colors()
-        if not coordinates: return
+        # Reserve chip slots for the complete axis ranges. Width is in the canvas.
+        # Values change in place, so digit count never changes canvas height.
+        if not coordinates:
+            while int(read(pvchip_l,'count',0)):
+                item=pvchip_l.takeAt(0); widget=read(item,'widget')
+                if widget is not None: widget.hide(); widget.deleteLater()
+            state.pop('preview_chip_key',None); state.pop('preview_chip_labels',None)
+            pvchips.hide(); preview_footer.setVisible(bool(read(pvnote,'text',''))); return
         available=max(180,int(read(previewbox,'width',360))-2*comp.PAGE-8)
-        fm=Q.QFontMetrics(host.theme.native_font(Q,host.ui_font_family,12,False))
-        row=None; used=0
-        values=[('%s=%g'%(a['tag'],v),True) for a,v in zip(axes,coordinates)]
-        if isinstance(advance,(int,float)): values.append((tr('Width %g')%float(advance),False))
-        for value,is_chip in values:
-            try: width=int(fm.horizontalAdvance(value))
-            except Exception: width=int(fm.width(value))
-            width+=18 if is_chip else 8
-            if row is None or used+width+6>available:
-                body=Q.QWidget(); row=Q.QHBoxLayout(body); row.setContentsMargins(0,0,0,0); row.setSpacing(6); pvchip_l.addWidget(body); row.addStretch(1); used=0
-            lab=small_label(value,12,False,'onSurface' if is_chip else 'onSurfaceVariant'); lab.setWordWrap(False); ui(lab,'setToolTip',value if is_chip else tr('Advance Width'))
-            if is_chip:
-                lab.setStyleSheet('QLabel{background:%s;border:1px solid %s;border-radius:6px;padding:3px 6px;color:%s;font-size:12px;}'%(c['surfaceContainerLowest'],c['outlineVariant'],c['onSurface']))
-                row.insertWidget(int(read(row,'count',1))-1,lab)
-            else: row.addWidget(lab)
-            used+=width+6
+        c=colors()
+        key=(tuple((a['tag'],tuple(a['design'])) for a in axes),available,tuple(sorted(c.items())))
+        if state.get('preview_chip_key')!=key:
+            fm=Q.QFontMetrics(host.theme.native_font(Q,host.ui_font_family,12,False))
+            def measure(value):
+                try: return int(fm.horizontalAdvance(str(value)))
+                except Exception: return int(fm.width(str(value)))
+            while int(read(pvchip_l,'count',0)):
+                item=pvchip_l.takeAt(0); widget=read(item,'widget')
+                if widget is not None: widget.hide(); widget.deleteLater()
+            row=None; used=0; labels=[]
+            samples=[]
+            for a in axes:
+                digits=max(1,len(str(int(max(abs(v) for v in a['design'])))))
+                samples.append((a['tag']+'='+('-' if a['design'][0]<0 else '')+'8'*max(1,min(digits,6))+'.'+'8'*max(3,6-min(digits,6)),True))
+            for sample,is_chip in samples:
+                width=measure(sample)+(18 if is_chip else 8)
+                if row is None or used+width+6>available:
+                    body=Q.QWidget(); row=Q.QHBoxLayout(body); row.setContentsMargins(0,0,0,0); row.setSpacing(6); pvchip_l.addWidget(body); row.addStretch(1); used=0
+                lab=small_label('',12,False,'onSurface' if is_chip else 'onSurfaceVariant'); lab.setWordWrap(False); lab.setFixedWidth(width); lab.setFixedHeight(24)
+                if is_chip:
+                    lab.setStyleSheet('QLabel{background:%s;border:1px solid %s;border-radius:6px;padding:3px 6px;color:%s;font-size:12px;}'%(c['surfaceContainerLowest'],c['outlineVariant'],c['onSurface']))
+                    row.insertWidget(int(read(row,'count',1))-1,lab)
+                else: row.addWidget(lab)
+                labels.append(lab); used+=width+6
+            state['preview_chip_key']=key; state['preview_chip_labels']=labels
+        labels=state['preview_chip_labels']
+        for lab,a,v in zip(labels,axes,coordinates):
+            value='%s=%g'%(a['tag'],v)
+            if str(read(lab,'text',''))!=value:
+                text(lab,value); ui(lab,'setToolTip',value)
+        pvchips.show(); preview_footer.show()
+    def draw_width(advance,sw,sh):
+        if not isinstance(advance,(int,float)): return
+        lab=pvscene.addSimpleText(tr('Width %g')%float(advance)); lab.setFont(host.theme.native_font(Q,host.ui_font_family,11,False)); lab.setBrush(Q.QBrush(Q.QColor(colors()['onSurfaceVariant'])))
+        bounds=read(lab,'boundingRect'); lab.setPos((sw-float(read(bounds,'width',0)))/2,max(0,sh-float(read(bounds,'height',0))-5)); lab.setToolTip(tr('Advance Width'))
     def preview_note(message):
         text(pvnote,message); pvnote.setVisible(bool(message)); preview_footer.setVisible(bool(message) or bool(read(pvchip_l,'count',0)))
     def reset_preview():
@@ -741,69 +790,78 @@ def create_tab(host,fl,QtCore,Q):
     def preview_target():
         if state.get('custom_coordinates') is not None:
             return 'Custom',tr('Custom location'),state['custom_coordinates']
-        it=read(locations,'currentItem'); idx=locations.indexOfTopLevelItem(it) if it is not None else -1
-        return state['locs'][idx] if 0<=idx<len(state['locs']) else None
+        return state.get('preview_location')
     def draw_preview(*args):
         if not bool(read(page,'isVisible',False)): return
         if state['group']!=2 or state['busy'] or bool(read(axisissues,'isChecked',False)): return
         r=state['results'].get(7); target=preview_target()
         if not r or target is None: return
         if not str(read(pvinput,'text','')).strip(): update_preview_target(); return
-        pvscene.clear(); ui(pvview,'setToolTip',''); state['preview_drawn']=False
         typ,m,coordinates=target; sample=str(read(pvinput,'text','')); preview_note('')
         try:
             f=fl.CurrentFont(); p=fl.flPackage(f); current_id=identity(f); old_id=state.get('scan_identity')
             if not old_id or not any(a is not None and a==b for a,b in zip(old_id,current_id)) or any(a is not None and a!=b for a,b in zip(old_id,current_id)): raise ValueError('Active font cannot be verified. Scan again.')
             if engine.state(p)!=state.get('scan_pkg_state'): raise ValueError('Font state changed. Scan again.')
-            n=preview.resolve_name(f,p,sample); g=p.findName(n); before=engine.snapshot(g)
+            n=preview.resolve_name(f,p,sample); g=p.findName(n); stored_layers=engine.inventory(g); before=engine.snapshot(g,stored_layers)
+            location=None; stored=False
             if typ=='Master':
-                ls=engine.inventory(g).get(m,[])
-                if len(ls)!=1: raise ValueError('Stored master layer missing or ambiguous; no fallback used')
-                layer=ls[0]
-            elif typ=='Instance':
-                instance_owner,location=preview.named_location(p,m,coordinates,r['axes'],axes.parse_location)
-                layer=g.interpolateInstance(location,False)
+                ls=stored_layers.get(m,[])
+                if len(ls)>1: raise ValueError('Stored master layer missing or ambiguous; no fallback used')
+                if ls:
+                    layer=ls[0]; stored=True
+                else:
+                    location=p.location(m)
+                    current=axes.parse_location(repr(location) if type(location) is dict else str(location),r['axes'])
+                    if not preview.same_coordinates(current,coordinates): raise ValueError('Font state changed. Scan again.')
+                    layer=g.interpolateInstance(location,False)
             else:
-                location=preview.custom_location(fl,coordinates,r['axes'],axes.parse_location)
-                layer=g.interpolateInstance(location,False)
+                # Validate instance/custom location even when a real layer is available.
+                if typ=='Instance':
+                    instance_owner,location=preview.named_location(p,m,coordinates,r['axes'],axes.parse_location)
+                else:
+                    location=preview.custom_location(fl,coordinates,r['axes'],axes.parse_location)
+                layer=preview.exact_stored_layer(p,g,coordinates,r['axes'],axes.parse_location,lambda _:stored_layers,state['entries'])
+                stored=layer is not None
+                if not stored: layer=g.interpolateInstance(location,False)
             advance_width=preview.advance(layer)
-            path,cs=preview.geometry(layer,Q,QtCore,lambda l:preview.preview_nodes(preview.read(l,'getContours')))
+            want_nodes=bool(read(pvoutline,'isChecked',False))
+            path,cs=preview.geometry(layer,Q,QtCore,lambda l:preview.preview_nodes(preview.read(l,'getContours')),include_nodes=want_nodes)
             hybrid=False
-            if typ!='Master' and read(path,'isEmpty',True) and engine.blank_kind(n,engine.codepoints(f,n)) not in ('zero','space','optional'):
-                path,cs,advance_width=preview.composite_preview(p,n,coordinates,r['axes'],axes.parse_location,location,Q,QtCore,engine.inventory,engine.snapshot,layer)
+            if not stored and read(path,'isEmpty',True) and engine.blank_kind(n,engine.codepoints(f,n)) not in ('zero','space','optional'):
+                path,cs,advance_width=preview.composite_preview(p,n,coordinates,r['axes'],axes.parse_location,location,Q,QtCore,engine.inventory,engine.snapshot,layer,source_cache=state.get('drag_source_cache'),include_nodes=want_nodes,root_inventory=stored_layers,root_snapshot=before,snapshot_inventory=engine.snapshot,root_empty=True)
                 hybrid=True
             path_overlay=False
             if bool(read(pvoutline,'isChecked',False)) and not cs:
                 try: cs=preview.path_points(path); path_overlay=bool(cs)
                 except Exception: cs=None
-            if engine.snapshot(g)!=before or engine.state(p)!=state['scan_pkg_state']: raise ValueError('Observed state changed during preview')
+            if (not hybrid and engine.snapshot(g)!=before) or engine.state(p)!=state['scan_pkg_state']: raise ValueError('Observed state changed during preview')
             if read(path,'isEmpty',True):
                 if engine.blank_kind(n,engine.codepoints(f,n)) not in ('zero','space','optional'): raise ValueError('No outline returned at this location.'+' '+preview.layer_diagnostic(layer))
-                ui(pvview,'setToolTip',tr('Blank glyph')); preview_coordinates(r['axes'],coordinates,advance_width); return
+                pvscene.clear(); state['preview_drawn']=False; ui(pvview,'setToolTip',tr('Blank glyph')); preview_coordinates(r['axes'],coordinates,advance_width); rl.activate(); pl.activate(); vp=read(pvview,'viewport'); sw=float(read(vp,'width',320)); sh=float(read(vp,'height',160)); pvscene.setSceneRect(0,0,sw,sh); draw_width(advance_width,sw,sh); return
             b=read(path,'boundingRect'); bx,by,bw,bh=[float(read(b,k,0)) for k in ('x','y','width','height')]
             if bw<=0 or bh<=0: raise ValueError('Empty outline')
             # Keep non-error notices available on hover, not as extra footer rows.
             ui(pvview,'setToolTip',join_text(' · ',filter(None,(tr('Experimental composite interpolation') if hybrid else '',tr('Path control points (not original nodes).') if bool(read(pvoutline,'isChecked',False)) and path_overlay else tr('Outline — node display unavailable.') if bool(read(pvoutline,'isChecked',False)) and not cs else '')))); preview_coordinates(r['axes'],coordinates,advance_width)
             # Resolve final panel size after footer changes; keep the whole glyph visible.
             rl.activate(); pl.activate()
-            viewport=read(pvview,'viewport'); sw,sh,scale,dx,dy=preview_frame(bx,by,bw,bh,read(viewport,'width',320),read(viewport,'height',160),preview_upm(p,read))
+            viewport=read(pvview,'viewport'); sw,body_height,scale,dx,dy=preview_frame(bx,by,bw,bh,read(viewport,'width',320),max(80,int(read(viewport,'height',160))-24),preview_upm(p,read)); sh=body_height+24
             tx=Q.QTransform(); tx.translate(dx,dy); tx.scale(scale,-scale)
             pen=Q.QPen(Q.QColor(colors()['primary'])); pen.setWidthF(1.0); brush=Q.QBrush(); outline=bool(read(pvoutline,'isChecked',False))
             if not outline: pen.setStyle(QtCore.Qt.NoPen); brush=Q.QBrush(Q.QColor(colors()['onSurface']))
+            pvview.setUpdatesEnabled(False); pvscene.clear()
             pvscene.setSceneRect(0,0,sw,sh); baseline=float(read(tx.map(QtCore.QPointF(0,0)),'y',0)); guide=Q.QPen(Q.QColor(colors()['outlineVariant'])); guide.setStyle(QtCore.Qt.DashLine)
             if 0<=baseline<=sh:
                 pvscene.addLine(12,baseline,sw-12,baseline,guide)
                 base_label=pvscene.addSimpleText(tr('Base')); base_label.setFont(host.theme.native_font(Q,host.ui_font_family,9,False)); base_label.setBrush(Q.QBrush(Q.QColor(colors()['onSurfaceVariant']))); base_label.setPos(12,max(0,baseline-13))
-            pvscene.addPath(tx.map(path),pen,brush)
+            pvscene.addPath(tx.map(path),pen,brush); draw_width(advance_width,sw,sh)
             if outline and cs is not None:
                 for _,nodes in cs:
                     for x,y,on,_,_ in nodes:
                         pos=tx.map(QtCore.QPointF(x,y)); px,py=read(pos,'x'),read(pos,'y'); size=4 if on else 3; pvscene.addEllipse(px-size/2,py-size/2,size,size,pen,Q.QBrush(Q.QColor(colors()['primary'] if on else colors()['surfaceContainerLowest'])))
-            pvview.resetTransform();
-            try: pvview.fitInView(read(pvscene,'sceneRect'),QtCore.Qt.KeepAspectRatio)
-            except Exception: pvview.centerOn(sw/2,sh/2)
+            pvview.resetTransform(); pvview.centerOn(sw/2,sh/2)
             state['preview_drawn']=True
-        except Exception as exc: pvscene.clear(); preview_note(tr('Preview unavailable: %s')%tr_message(exc)); preview_coordinates(r['axes'],coordinates)
+        except Exception as exc: pvscene.clear(); state['preview_drawn']=False; preview_note(tr('Preview unavailable: %s')%tr_message(exc)); preview_coordinates(r['axes'],coordinates)
+        finally: pvview.setUpdatesEnabled(True)
     def fill_locations(*args):
         if state['group']!=2 or state['busy']: return
         r=state['results'].get(7); prior=preview_target() if r else None; saved_custom=state.get('custom_coordinates') if r else None
@@ -821,8 +879,12 @@ def create_tab(host,fl,QtCore,Q):
         host.configure_tree_columns(locations,(155,92,110 if map_on else 82),(0,)); locations.setHeaderLabels([tr('Location'),tr('Type'),a['tag']+(' / '+r['axes'][y]['tag'] if map_on else '')]); locations.setUpdatesEnabled(False); locations.blockSignals(True)
         try:
             for typ,n,cs in state['locs']: item(locations,(n,tr(typ),('%g / %g'%(cs[i],cs[y])) if map_on else '%g'%cs[i]))
-            if rs and saved_custom is None: locations.setCurrentItem(locations.topLevelItem(state['locs'].index(prior) if prior in state['locs'] and selected is None else 0))
-            elif saved_custom is not None: locations.clearSelection()
+            if saved_custom is None:
+                if prior is None and state['locs']: prior=state['locs'][0]
+                state['preview_location']=prior
+                if prior in state['locs']: locations.setCurrentItem(locations.topLevelItem(state['locs'].index(prior)))
+                else: locations.clearSelection()
+            else: locations.clearSelection()
         finally: locations.blockSignals(False); locations.setUpdatesEnabled(True)
         if saved_custom is not None: state['custom_coordinates']=saved_custom
         update_preview_target(); schedule_preview(100, coalesce=True)
@@ -833,14 +895,18 @@ def create_tab(host,fl,QtCore,Q):
             preview_timer.stop(); pvscene.clear(); state['preview_drawn']=False; return
         if not coalesce or not bool(read(preview_timer,'isActive',False)): preview_timer.start(delay)
     def location_detail(*args):
-        state['custom_coordinates']=None; update_preview_target(); schedule_preview(100,coalesce=True)
+        it=read(locations,'currentItem'); idx=locations.indexOfTopLevelItem(it) if it is not None else -1
+        if not 0<=idx<len(state['locs']): return
+        state.pop('drag_source_cache',None); state.update(custom_coordinates=None,preview_location=state['locs'][idx]); update_preview_target(); schedule_preview(0)
     def update_preview_target(*args):
         r=state['results'].get(7); target=preview_target()
         sync_preview_sliders()
         if not r or not target: reset_preview(); return
         typ,n,cs=target; preview_note(''); ui(pvview,'setToolTip','')
-        preview_coordinates(r['axes'],cs)
+        if not state.get('preview_drawn') or not str(read(pvinput,'text','')).strip():
+            preview_coordinates(r['axes'],cs)
     def sample_changed(*args):
+        state.pop('drag_source_cache',None)
         if not str(read(pvinput,'text','')).strip(): update_preview_target()
         schedule_preview(180)
     def preview_master_click(*args):
@@ -854,7 +920,7 @@ def create_tab(host,fl,QtCore,Q):
         for i,b in enumerate(tabbuttons): b.setChecked(i==selected)
         if state['job'] is not None: return
         if state['group']==g and state['results']: return
-        preview_timer.stop(); state.update(custom_coordinates=None,preview_sliders=[],group=g,sources={},results={},reports={},index={},shown={},axis=0,coords=None,kind=None,entries=[],unknown=0,busy=True)
+        preview_timer.stop(); state.pop('drag_source_cache',None); state.update(custom_coordinates=None,preview_location=None,preview_sliders=[],group=g,sources={},results={},reports={},index={},shown={},axis=0,coords=None,kind=None,entries=[],unknown=0,busy=True)
         for i,w in checks.items():
             w.setVisible(i in model.SELECTORS[g]); text(w,tr(model.SELECTOR_NAMES[i]))
         right.setObjectName('variableWorkspaceColumn' if g==2 else 'variableWorkspacePanel'); right.setStyleSheet('QFrame#variableWorkspaceColumn{background:transparent;border:0;}' if g==2 else host.theme.master_components({'otPanel':['variableWorkspacePanel']})); rl.setContentsMargins(0,0,0,0) if g==2 else rl.setContentsMargins(1,1,1,1); rl.setSpacing(comp.WORKSPACE_GAP if g==2 else 0);
@@ -902,7 +968,7 @@ def create_tab(host,fl,QtCore,Q):
         for i,w in checks.items(): text(w,tr(model.SELECTOR_NAMES[i]))
         if not queue: text(summary,tr('Select at least one check.')); return
         if 3 in queue and (not read(a_combo,'currentText','') or read(a_combo,'currentText','')==read(b_combo,'currentText','')): text(summary,tr('Select two distinct masters.')); return
-        state.update(custom_coordinates=None,preview_sliders=[],sources={},results={},reports={},index={},shown={},entries=[],unknown=0,coords=None,kind=None); preview_timer.stop(); copy.setEnabled(False); grid.clear(); grid.setVisible(state['group']!=2); empty.hide(); locations.clear(); details();
+        state.pop('drag_source_cache',None); state.update(custom_coordinates=None,preview_location=None,preview_sliders=[],sources={},results={},reports={},index={},shown={},entries=[],unknown=0,coords=None,kind=None); preview_timer.stop(); copy.setEnabled(False); grid.clear(); grid.setVisible(state['group']!=2); empty.hide(); locations.clear(); details();
         if state['group']==2: setup_map(); reset_preview()
         lock(True); progress.setRange(0,0); notify('Scanning',tr('Scan in progress…'))
         try:
@@ -957,7 +1023,7 @@ def create_tab(host,fl,QtCore,Q):
         return 'Variable Check: original engine reports (sparse Master slots summarized by master). UI treats sparse layers, nested/transformed components, explicit pair differences and unrepresented designspace corners as Info, not proven errors. Duplicate Unicode and Unicode inventory are omitted from the compatibility workspace (original report retained). Identical evidence and sparse slots are deduplicated in the workspace. Engine sections retain original status names/counts.\n\n'+'\n\n'.join(state['reports'].values())
     def copy_report():
         if state['reports']: ui(read(Q.QApplication,'clipboard'),'setText',group_report())
-    timer.timeout.connect(tick); grid.currentItemChanged.connect(select_detail); locations.currentItemChanged.connect(location_detail); locations.itemClicked.connect(preview_master_click); axisissues.toggled.connect(axis_issue_toggle); slice_only.toggled.connect(lambda *a:(state.update(coords=None,kind=None),build_rails())); locsearch.textChanged.connect(fill_locations); loctype.currentIndexChanged.connect(fill_locations)
+    timer.timeout.connect(tick); grid.currentItemChanged.connect(select_detail); locations.currentItemChanged.connect(location_detail); locations.itemClicked.connect(preview_master_click); axisissues.toggled.connect(axis_issue_toggle); slice_only.toggled.connect(lambda *a:(state.update(coords=None,kind=None,map_selected=None),draw_map() if bool(read(mapmode,'isChecked',False)) else build_rails())); locsearch.textChanged.connect(fill_locations); loctype.currentIndexChanged.connect(fill_locations)
     for w,signal in ((search,'textChanged'),(sev,'currentIndexChanged'),(master_filter,'currentIndexChanged')): getattr(w,signal).connect(lambda *a:fill())
     mapmode.toggled.connect(update_axis_view); mapx.currentIndexChanged.connect(lambda *a:map_pair_changed(0)); mapy.currentIndexChanged.connect(lambda *a:map_pair_changed(1)); preview_timer.timeout.connect(draw_preview); pvinput.textChanged.connect(sample_changed); pvinput.returnPressed.connect(lambda *a:schedule_preview(0)); pvoutline.toggled.connect(lambda *a:schedule_preview(0));
     a_combo.currentIndexChanged.connect(parameter_changed); b_combo.currentIndexChanged.connect(parameter_changed)

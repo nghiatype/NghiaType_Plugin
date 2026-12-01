@@ -49,6 +49,27 @@ def map_slice(entries, axes, x, y, fixed):
     return [r for r in entries if len(r[2])==len(axes) and all(i in (x,y) or abs(v-fixed[i])<=1e-6 for i,v in enumerate(r[2]))]
 
 
+def map_display_entries(entries, axes, x, y, defaults_only=False):
+    """Project real locations; default-only is an explicit, stable slice."""
+    if x==y or not (0<=x<len(axes) and 0<=y<len(axes)): return []
+    if defaults_only:
+        return map_slice(entries,axes,x,y,{i:a['design'][1] for i,a in enumerate(axes) if i not in (x,y)})
+    return [r for r in entries if len(r[2])==len(axes)]
+
+
+def nearest_location(entries, axes, current, preferred_kind=None):
+    """Select an actual complete location, never fabricate a master."""
+    rows=[e for e in entries if len(e[2])==len(axes)]
+    if not rows: return None
+    preferred=[e for e in rows if e[0]==preferred_kind]
+    if preferred: rows=preferred
+    if current is None or len(current)!=len(axes): current=tuple(a['design'][1] for a in axes)
+    def rank(e):
+        distance=sum(((v-c)/(a['design'][2]-a['design'][0]))**2 for a,v,c in zip(axes,e[2],current) if a['design'][2]>a['design'][0])
+        return distance,e[0]!='Master',e[1].casefold(),e[1]
+    return min(rows,key=rank)
+
+
 def slice_values(entries, axes, i):
     lo,d,hi=axes[i]['design']
     if not lo<=d<=hi: return []

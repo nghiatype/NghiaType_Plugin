@@ -2,6 +2,7 @@
 """Read-only one-glyph preview. No layer writes or decomposition. Custom locations are explicit, experimental requests."""
 import importlib.util
 import math
+from functools import lru_cache
 from pathlib import Path
 import re
 import unicodedata
@@ -148,7 +149,7 @@ def path_points(path):
     return ((False,tuple(result)),) if result else None
 
 
-def geometry(layer,Q,T,outline):
+def geometry(layer,Q,T,outline,include_nodes=True):
     """Build a Qt path from native contour/element paths, verifying composite placement.
 
     Uses the existing Coverage approach: compare placed element and final layer ink
@@ -201,6 +202,7 @@ def geometry(layer,Q,T,outline):
     # Temporary layers may expose native contours without a populated shape list.
     # For composites accept a flattened path only when native ink bounds agree.
     if flat_bounds is not None and ((target is None and not composite) or (target is not None and error(flat_bounds,target)<=tolerance(target))):
+        if not include_nodes: return flat,None
         try: nodes=outline(layer)
         except Exception: nodes=None
         if not nodes:
@@ -218,7 +220,7 @@ def geometry(layer,Q,T,outline):
             if part is not None and bounds(part) is not None: parts.append(part); source.extend(cs)
         p=union(parts); b=bounds(p)
         if b is not None and target is not None and error(b,target)>tolerance(target): raise ValueError('Outline bounds mismatch')
-        try: nodes=preview_nodes(source) if node_safe else None
+        try: nodes=preview_nodes(source) if node_safe and include_nodes else None
         except Exception: nodes=None
         return p,nodes
     if target is None: raise ValueError('Composite ink bounds unavailable')
@@ -241,7 +243,59 @@ def layer_diagnostic(layer):
     return 'shapes=%s; contours=%s; components=%s; nodes=%s'%(count('shapes'),count('getContours'),optional(layer,'componentsCount',count('components')),optional(layer,'nodesCount','?'))
 
 
-def composite_preview(pkg,glyph_name,coordinates,axes,parse,location,Q,T,inventory,snapshot,root_layer):
+def same_coordinates(a,b):
+    return len(a)==len(b) and all(math.isfinite(x) and math.isfinite(y) and abs(x-y)<=1e-6 for x,y in zip(a,b))
+
+
+def exact_stored_layer(pkg,glyph,coordinates,axes,parse,inventory,entries):
+    """Resolve exact stored geometry from the scanned master locations, verify live."""
+    ls=inventory(glyph)
+    candidates=[m for kind,m,c in entries if kind=='Master' and m in ls and same_coordinates(c,coordinates)]
+    if len(candidates)>1 or (candidates and len(ls[candidates[0]])!=1):
+        raise ValueError('Ambiguous exact master location')
+    if not candidates: return None
+    m=candidates[0]; loc=pkg.location(m)
+    current=parse(repr(loc) if type(loc) is dict else str(loc),axes)
+    if not same_coordinates(current,coordinates): raise ValueError('Font state changed. Scan again.')
+    return ls[m][0]
+
+
+@lru_cache(maxsize=16)
+def variation_model(axis_order, normalized_locations):
+    # Cache only mathematical supports, never FontLab layers or artwork.
+    try:
+        from fontTools.varLib.models import VariationModel
+    except ImportError:
+        from fontlab_private.fontTools.varLib.models import VariationModel
+    return VariationModel([dict(c) for c in normalized_locations],axisOrder=list(axis_order))
+
+
+@lru_cache(maxsize=16)
+def design_support_model(axis_design, locations):
+    """Normalize unchanged mathematical source supports only once.
+
+    The key includes complete axis ranges and all source coordinates, so a
+    different designspace or support set cannot reuse an incorrect model.
+    No native objects or glyph geometry are retained.
+    """
+    try:
+        from fontTools.varLib.models import normalizeValue
+    except ImportError:
+        from fontlab_private.fontTools.varLib.models import normalizeValue
+    order=tuple(tag for tag,_ in axis_design)
+    supports=tuple(tuple((tag,normalizeValue(x,design)) for (tag,design),x in zip(axis_design,c)) for c in locations)
+    return variation_model(order,supports)
+
+
+def master_interpolator(model, location):
+    # One set of weights for all matrix entries and advance width.
+    if callable(getattr(model,'getMasterScalars',None)):
+        weights=tuple((i,w) for i,w in enumerate(model.getMasterScalars(location)) if w!=0)
+        return lambda values: sum(w*values[i] for i,w in weights)
+    return lambda values: model.interpolateFromMasters(location,values)
+
+
+def composite_preview(pkg,glyph_name,coordinates,axes,parse,location,Q,T,inventory,snapshot,root_layer,source_cache=None,include_nodes=True,root_inventory=None,root_snapshot=None,snapshot_inventory=None,root_empty=False):
     """Experimental component-transform fallback; native leaf geometry, no font edits.
 
     Only consistent, component-only stored layers are accepted. Model interpolation
@@ -249,30 +303,45 @@ def composite_preview(pkg,glyph_name,coordinates,axes,parse,location,Q,T,invento
     """
     masters=tuple(str(m) for m in read(pkg,'masters'))
     if not masters or len(set(masters))!=len(masters): raise ValueError('Ambiguous master inventory')
-    coords=[]
-    for m in masters:
-        loc=pkg.location(m)
-        coords.append(parse(repr(loc) if type(loc) is dict else str(loc),axes))
-    if len(set(coords))!=len(coords): raise ValueError('Duplicate master locations')
+    master_set=set(masters); models={}
+    # Source cache is gesture-local and contains only immutable numerical data.
+    key=(glyph_name,masters,tuple((a['tag'],tuple(a['design'])) for a in axes))
+    shared=source_cache.setdefault(key,{}) if source_cache is not None else {}
+    coords=shared.setdefault('coordinates',{}); records=shared.setdefault('records',{})
     defaults=tuple(a['design'][1] for a in axes)
-    exact=[i for i,c in enumerate(coords) if all(abs(x-y)<=1e-6 for x,y in zip(c,coordinates))]
-    if len(exact)>1: raise ValueError('Ambiguous exact master location')
-    model=None; norm=None
-    if not exact:
-        try:
-            from fontTools.varLib.models import VariationModel, normalizeValue
-        except ImportError:
-            from fontlab_private.fontTools.varLib.models import VariationModel, normalizeValue
-        if defaults not in coords: raise ValueError('No master at designspace default')
-        if any(not a['design'][0]<=x<=a['design'][2] for c in coords for a,x in zip(axes,c)):
-            raise ValueError('Master outside design range')
-        def normalize(c):
-            return {a['tag']:normalizeValue(x,a['design']) for a,x in zip(axes,c)}
-        model=VariationModel([normalize(c) for c in coords],axisOrder=[a['tag'] for a in axes]); norm=normalize(coordinates)
-    def interpolate(values):
-        v=float(values[exact[0]] if exact else model.interpolateFromMasters(norm,values))
-        if not math.isfinite(v): raise ValueError('Invalid interpolated component value')
-        return v
+    def coordinate(m):
+        if m not in coords:
+            loc=pkg.location(m)
+            coords[m]=parse(repr(loc) if type(loc) is dict else str(loc),axes)
+        return coords[m]
+    def interpolate_for(names):
+        # Each glyph has its own source support. Missing package masters are not
+        # synthetic zero deltas and must not be added to its variation model.
+        if names not in models:
+            locations=[coordinate(m) for m in names]
+            if len(set(locations))!=len(locations): raise ValueError('Duplicate master locations')
+            exact=[i for i,c in enumerate(locations) if same_coordinates(c,coordinates)]
+            if len(exact)>1: raise ValueError('Ambiguous exact master location')
+            if exact:
+                scalar=lambda values: values[exact[0]]
+            else:
+                if defaults not in locations: raise ValueError('Missing designspace default in stored composite masters')
+                if any(len(c)!=len(axes) or any(not a['design'][0]<=x<=a['design'][2] for a,x in zip(axes,c)) for c in locations):
+                    raise ValueError('Master outside design range')
+                try:
+                    from fontTools.varLib.models import normalizeValue
+                except ImportError:
+                    from fontlab_private.fontTools.varLib.models import normalizeValue
+                def normalize(c): return {a['tag']:normalizeValue(x,a['design']) for a,x in zip(axes,c)}
+                axis_design=tuple((a['tag'],tuple(a['design'])) for a in axes)
+                model=design_support_model(axis_design,tuple(locations)); norm=normalize(coordinates)
+                scalar=master_interpolator(model,norm)
+            def interpolate(values):
+                v=float(scalar(values))
+                if not math.isfinite(v): raise ValueError('Invalid interpolated component value')
+                return v
+            models[names]=interpolate
+        return models[names]
     def record(layer):
         refs=[]
         for sh in read(layer,'shapes'):
@@ -289,47 +358,68 @@ def composite_preview(pkg,glyph_name,coordinates,axes,parse,location,Q,T,invento
         if not refs: raise ValueError('Stored component references unavailable')
         return refs
     def empty(path): return bool(read(path,'isEmpty'))
-    def native(layer): return geometry(layer,Q,T,lambda l:preview_nodes(read(l,'getContours')))
+    def native(layer): return geometry(layer,Q,T,lambda l:preview_nodes(read(l,'getContours')),include_nodes=include_nodes)
     cache={}
     def resolve(name,stack,provided=None):
         if name in stack or len(stack)>=16: raise ValueError('Component dependency cycle or depth limit')
         if name in cache: return cache[name]
         g=pkg.findName(name)
         if g is None or str(optional(g,'name',''))!=name: raise ValueError('Component glyph not found: '+name)
-        before=snapshot(g)
+        ls=root_inventory if not stack and root_inventory is not None else inventory(g)
+        before=root_snapshot if not stack and root_snapshot is not None else (snapshot_inventory(g,ls) if snapshot_inventory is not None else snapshot(g))
         try:
-            layer=provided if provided is not None else g.interpolateInstance(location,False)
-            # Native geometry is preferred for leaves; an empty result triggers stored refs.
-            p,ns=native(layer)
+            # Exact stored layers also work for nested component glyphs.
+            candidates=[m for m in ls if m in master_set and same_coordinates(coordinate(m),coordinates)]
+            if len(candidates)>1 or (candidates and len(ls[candidates[0]])!=1):
+                raise ValueError('Ambiguous exact master location')
+            layer=ls[candidates[0]][0] if candidates else (provided if provided is not None else g.interpolateInstance(location,False))
+            try:
+                if not stack and root_empty and not candidates: p,ns=Q.QPainterPath(),None
+                else: p,ns=native(layer)
+            except ValueError:
+                # A stored reference-only layer can have no readable ink bounds.
+                # Reconstruct only from verified component references below.
+                if not candidates: raise
+                record(layer)
+                p,ns=Q.QPainterPath(),None
             if not empty(p):
                 result=(p,ns,advance(layer))
             else:
-                ls=inventory(g); layers=[]
-                for m in masters:
-                    group=ls.get(m,[])
+                names=tuple(m for m in masters if m in ls)
+                if not names: raise ValueError('Stored component references unavailable')
+                layers=[]
+                for m in names:
+                    group=ls[m]
                     if len(group)!=1: raise ValueError('Missing or ambiguous composite master: '+m)
                     layers.append(group[0])
-                rows=[record(l) for l in layers]
-                signature=[r[0] for r in rows[0]]
-                if any([r[0] for r in row]!=signature for row in rows): raise ValueError('Component order or references differ between masters')
-                # Only a current-master reference or a blank reference is supported.
-                for m,row in zip(masters,rows):
-                    if any(target not in ('',m) for _,target,_ in row): raise ValueError('Fixed or special component layer unsupported')
-                p=Q.QPainterPath(); p.setFillRule(T.Qt.WindingFill); nodes=[]; have_nodes=True
+                interpolate=interpolate_for(names)
+                source_key=(name,names,before)
+                data=records.get(source_key)
+                if data is None:
+                    rows=[record(l) for l in layers]
+                    signature=tuple(r[0] for r in rows[0])
+                    if any(tuple(r[0] for r in row)!=signature for row in rows): raise ValueError('Component order or references differ between masters')
+                    for m,row in zip(names,rows):
+                        if any(target not in ('',m) for _,target,_ in row): raise ValueError('Fixed or special component layer unsupported')
+                    matrices=tuple(tuple(tuple(row[i][2][j] for row in rows) for j in range(6)) for i in range(len(signature)))
+                    widths=tuple(advance(l) for l in layers)
+                    data=(signature,matrices,widths); records[source_key]=data
+                signature,matrices,widths=data
+                p=Q.QPainterPath(); p.setFillRule(T.Qt.WindingFill); nodes=[]; have_nodes=include_nodes
                 for i,child in enumerate(signature):
-                    mat=[interpolate([row[i][2][j] for row in rows]) for j in range(6)]
+                    mat=[interpolate(values) for values in matrices[i]]
                     tx=Q.QTransform(*mat)
                     cp,cn,_=resolve(child,stack+(name,))
                     if empty(cp): raise ValueError('Empty component outline: '+child)
                     p.addPath(tx.map(cp))
-                    if cn:
+                    if include_nodes and cn:
                         for closed,points in cn:
                             mapped=[]
                             for x,y,on,smooth,kind in points:
                                 point=tx.map(T.QPointF(x,y)); mapped.append((float(read(point,'x')),float(read(point,'y')),on,smooth,kind))
                             nodes.append((closed,tuple(mapped)))
                     else: have_nodes=False
-                result=(p,tuple(nodes) if have_nodes else None,interpolate([advance(l) for l in layers]))
+                result=(p,tuple(nodes) if have_nodes else None,interpolate(widths))
             cache[name]=result
             return result
         finally:

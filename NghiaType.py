@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-#FLM: NghiaType Plugin 2.1.1
+#FLM: NghiaType Plugin 2.1.2
 """NghiaType Tools V3: consolidated Native and OpenType kerning workflow.
 
 PythonQt / FontLab 8 (FL9 support remains experimental).
@@ -47,7 +47,7 @@ import traceback
 import unicodedata
 
 
-PUBLIC_VERSION = "2.1.1"
+PUBLIC_VERSION = "2.1.2"
 RELEASE_DATE = "01.12.2026"
 SHELL_VERSION = PUBLIC_VERSION
 NATIVE_GUI_FILENAME = "NativeUI.py"
@@ -303,6 +303,21 @@ def fontlab_version_display(fontlab, qtcore=None):
     if versions:
         return max(versions, key=lambda value: value.count("."))
     return (str(major) + " (build unknown)") if major else "Unknown"
+
+
+def variable_workspace_lock_reason(fontlab):
+    """Read axis metadata only. Unknown metadata is not proof of a static font."""
+    try:
+        font = fontlab.CurrentFont()
+        if font is None:
+            return "Open a font to use Variable Check."
+        package = fontlab.flPackage(font)
+        axes = read_qt_value(package, "axes")
+        if axes is not None and len(tuple(axes)) == 0:
+            return "Variable Check requires a font with variation axes."
+    except Exception:
+        pass
+    return ""
 
 
 def current_font_context(fontlab):
@@ -872,8 +887,13 @@ def start_gui(fontlab, QtCore, QtGui):
             self._expanded_flags = None
 
             self.set_sidebar_collapsed(False)
+            self._variable_lock_reason = None
             self.navigate_to(0)
             self.refresh_context()
+            # Only inspect the active package's axes, never run an audit here.
+            self._variable_context_timer = QtCore.QTimer(self)
+            self._variable_context_timer.timeout.connect(self.poll_variable_context)
+            self._variable_context_timer.start(1000)
 
         def apply_color_theme(self, name):
             """Repaint loaded workspaces in place; do not reset previews or drafts."""
@@ -896,6 +916,7 @@ def start_gui(fontlab, QtCore, QtGui):
                 icons = theme.prepare_checkbox_icons(QtCore, QtGui, self.system_icon_font_family, M3_LIGHT)
                 self.setStyleSheet(theme.shell_style(M3_LIGHT, self.ui_font_family, self.code_font_family, icons))
                 self.compact_bar.setStyleSheet(theme.mini_style(M3_LIGHT, self.ui_font_family))
+                self.paint_variable_availability()
                 self.update_workspace_min_width()
                 if warnings:
                     print('NghiaType live theme refresh warnings: ' + '; '.join(warnings[:10]))
@@ -975,8 +996,8 @@ def start_gui(fontlab, QtCore, QtGui):
             pick_language(pending_language)
             l.addWidget(lang)
             l.addWidget(self.heading(_nt_tr('.fea Backup Folder'),15))
-            folder_row=Q.QHBoxLayout(); folder=Q.QLineEdit(fea_folder()); _nt_ui(folder, 'setPlaceholderText', _nt_tr('Choose a backup folder...')); folder.setReadOnly(True); folder_row.addWidget(folder,1)
-            browse=_nt_new(Q.QPushButton, _nt_tr('Browse')); comp.button_style(browse,C); comp.button_icon(browse,QtCore,Q,self.system_icon_font_family,'\uE838',C['primary']); folder_row.addWidget(browse); l.addLayout(folder_row)
+            folder_row=Q.QHBoxLayout(); folder_row.setSpacing(comp.SPACE); folder=Q.QLineEdit(fea_folder()); folder.setFixedHeight(comp.ACTION); folder.setFont(self.theme.native_font(Q,self.ui_font_family,13,False)); folder.setStyleSheet('QLineEdit{background:%s;color:%s;border:1px solid %s;border-radius:8px;padding:0 10px;font-size:13px;}'%(C['surfaceContainerLowest'],C['onSurface'],C['outlineVariant'])); _nt_ui(folder, 'setPlaceholderText', _nt_tr('Choose a backup folder...')); folder.setReadOnly(True); folder_row.addWidget(folder,1)
+            browse=_nt_new(Q.QPushButton, _nt_tr('Browse')); comp.button_style(browse,C); browse.setFixedHeight(comp.ACTION); comp.button_icon(browse,QtCore,Q,self.system_icon_font_family,'\uE838',C['primary']); folder_row.addWidget(browse); l.addLayout(folder_row)
             def choose_folder(*a):
                 value=Q.QFileDialog.getExistingDirectory(dialog,_nt_tr('Choose .fea backup folder'),str(comp.read_value(folder,'text','') or ''))
                 if value: _nt_ui(folder, 'setText', str(value))
@@ -1254,6 +1275,8 @@ def start_gui(fontlab, QtCore, QtGui):
             index = int(read_qt_value(self.pages, 'currentIndex', 0))
             if index not in (0, 1, 2, 3, 4, 5, 6):
                 return
+            if index == 6 and not self.refresh_variable_availability():
+                return
             self.restore_window()
             if index == 0:
                 self.run_kerning_tab_action()
@@ -1267,9 +1290,52 @@ def start_gui(fontlab, QtCore, QtGui):
                 if button is not None and read_qt_value(button, 'isEnabled', False):
                     button.click()
 
+        def poll_variable_context(self):
+            if read_qt_value(self, 'isVisible', False):
+                self.refresh_variable_availability()
+
+        def paint_variable_availability(self):
+            """Restore the regular system icon when unlocked; gray the child labels too."""
+            index = 6
+            locked = bool(getattr(self, '_variable_lock_reason', None))
+            glyph, family, pixels = self.nav_icon_specs[index]
+            if locked:
+                glyph = WINDOWS_LOCK_GLYPH if (self.system_icon_font_family or sys.platform.startswith('win')) else "\u25a0"
+            active = not locked and int(read_qt_value(self.pages, 'currentIndex', -1)) == index
+            color = M3_LIGHT['onPrimary'] if active else M3_LIGHT['outline']
+            title_color = M3_LIGHT['outline'] if locked else (M3_LIGHT['onPrimary'] if active else M3_LIGHT['onSurfaceVariant'])
+            _nt_ui(self.nav_badges[index], 'setText', glyph)
+            self.nav_badges[index].setStyleSheet(('background:transparent;color:%s;border:0;font-weight:normal;' % color) + self.nav_icon_styles[index])
+            self.nav_titles[index].setStyleSheet('background:transparent;border:0;font-size:13px;font-weight:normal;color:%s;' % title_color)
+            mini = self.mini_buttons[index]
+            _nt_ui(mini, 'setText', glyph)
+            # Preserve the system icon font; set a disabled color only while locked.
+            style = 'font-family:"%s";font-size:%dpx;font-weight:normal;' % (family, pixels)
+            if locked:
+                style += 'color:%s;' % M3_LIGHT['outline']
+            mini.setStyleSheet(style)
+
+        def refresh_variable_availability(self):
+            reason = variable_workspace_lock_reason(fontlab)
+            if reason == self._variable_lock_reason:
+                return not reason
+            self._variable_lock_reason = reason
+            button = self.nav_buttons[6]
+            mini = self.mini_buttons[6]
+            for widget in (button, mini):
+                widget.setEnabled(not reason)
+            _nt_ui(button, 'setToolTip', _nt_tr(reason) if reason else _nt_tr('module.variable') + ' - ' + _nt_tr('Variable font quality checks'))
+            _nt_ui(mini, 'setToolTip', _nt_tr(reason) if reason else _nt_tr('module.variable'))
+            if reason and int(read_qt_value(self.pages, 'currentIndex', -1)) == 6:
+                self.navigate_to(0)
+            self.paint_variable_availability()
+            return not reason
+
         def navigate_to(self, index):
             """Sidebar navigation only; never starts a scan or applies data."""
             if index < 0 or index >= len(self.nav_buttons):
+                return
+            if index == 6 and not self.refresh_variable_availability():
                 return
             factory = self._lazy_pages.get(index)
             if factory is not None:
@@ -1303,6 +1369,7 @@ def start_gui(fontlab, QtCore, QtGui):
                     (M3_LIGHT["onPrimary"] if active else M3_LIGHT["onSurfaceVariant"])
                 )
 
+            self.paint_variable_availability()
             self.update_workspace_min_width()
             self.refresh_mini()
 
@@ -4234,30 +4301,17 @@ def start_gui(fontlab, QtCore, QtGui):
                 while R(grid,'count',0):
                     item=grid.takeAt(0); w=R(item,'widget')
                     if w is not None: w.hide(); w.deleteLater()
-            def draw_naming_specimen(r,title):
+            def draw_naming_specimen(r):
                 scene=R(specimen,'scene'); scene.clear(); specimen.hide(); hero.show(); _nt_ui(hero,'setToolTip',_nt_tr('Font name shown in interface font; outline preview unavailable.'))
-                # Use only verified active-master native contours; never install/export a font for preview.
-                if not title or len(title)>100:
-                    return
+                # Keep the naming table unchanged; use actual source artwork for the hero.
+                audit=state['audit_engine']; titles=audit.specimen_titles(r); _nt_ui(hero,'setText',titles[-1])
                 try:
-                    font=fontlab.CurrentFont(); pkg=fontlab.flPackage(font); master=state['context']['master']; path=Q.QPainterPath(); path.setFillRule(T.WindingFill); x=0.0
-                    for ch in title:
-                        name=r['char_map'].get(ord(ch))
-                        if not name: raise ValueError('Missing character')
-                        g=pkg.findName(name); layers=[ly for ly in (R(g,'layers',[]) or []) if str(R(ly,'name',''))==master and R(ly,'isMasterLayer',False) and not R(ly,'isService',False)]
-                        if len(layers)!=1: raise ValueError('Layer unavailable')
-                        ly=layers[0]; advance=float(R(ly,'advanceWidth')); ink=R(ly,'inkBox'); part=Q.QPainterPath(); part.setFillRule(T.WindingFill)
-                        for co in (R(ly,'getContours',[]) or []):
-                            cp=R(co,'path')
-                            if cp is not None: part.addPath(cp)
-                        if not R(part,'isEmpty',True):
-                            b=R(part,'boundingRect'); a=tuple(float(R(ink,k)) for k in ('x','y','width','height')); v=tuple(float(R(b,k)) for k in ('x','y','width','height'))
-                            if max(abs(i-j) for i,j in zip(a,v))>max(2.0,.003*max(a[2:])): raise ValueError('Outline bounds mismatch')
-                            tr=Q.QTransform(); tr.translate(x,0); path.addPath(tr.map(part))
-                        elif not ch.isspace(): raise ValueError('Outline unavailable')
-                        x+=advance
-                    if R(path,'isEmpty',True): raise ValueError('Empty specimen')
-                    tr=Q.QTransform(); tr.scale(1,-1); path=tr.map(path); b=R(path,'boundingRect'); scene.setSceneRect(b); pen=Q.QPen(); pen.setStyle(T.NoPen); scene.addPath(path,pen,Q.QBrush(Q.QColor(C['onSurface']))); specimen.show(); hero.hide(); _nt_ui(specimen,'setToolTip',_nt_tr('Active-master outlines (no shaping or kerning).')); specimen.fitInView(b,T.KeepAspectRatio)
+                    preview=load_exact_readonly_module(os.path.join(PROJECT_ROOT,'modules','variable','GlyphPreview.py'),'GlyphPreview.py','_nt_audit_preview',('geometry','advance'))
+                    font=fontlab.CurrentFont(); pkg=fontlab.flPackage(font); master=state['context']['master']
+                    path,title,used=audit.naming_specimen(pkg,r,master,Q,QtCore,preview)
+                    tr=Q.QTransform(); tr.scale(1,-1); path=tr.map(path); b=R(path,'boundingRect'); scene.setSceneRect(b); pen=Q.QPen(); pen.setStyle(T.NoPen); scene.addPath(path,pen,Q.QBrush(Q.QColor(C['onSurface']))); specimen.show(); hero.hide()
+                    tip=_nt_tr('Active-master outlines (no shaping or kerning).') if used==master else _nt_tr('Default-master outlines (active master unavailable).')
+                    _nt_ui(specimen,'setToolTip',title+' | '+used+' | '+tip); specimen.fitInView(b,T.KeepAspectRatio)
                 except Exception:
                     specimen.hide(); hero.show()
             def render_naming(r):
@@ -4265,8 +4319,7 @@ def start_gui(fontlab, QtCore, QtGui):
                 specimen.hide(); hero.show(); _nt_ui(hero,'setToolTip',''); metadata_frame.setVisible(r is not None)
                 _nt_ui(hero,'setText',_nt_tr('Scan to inspect font production data.') if r is None else '')
                 if r is None: return
-                src=r.get('source',{}); vals={k:v for k,v,st in r['naming']}; family=vals.get('Family Name') or vals.get('PostScript Name') or src.get('filename') or '--'; title=vals.get('CFF Full Name') or family
-                _nt_ui(hero,'setText',title); draw_naming_specimen(r,title)
+                src=r.get('source',{}); draw_naming_specimen(r)
                 size=src.get('filesize'); fields=[('Filename',src.get('filename'),''),('Saved file size',('%.1f KB'%(size/1024.0)) if size is not None else None,''),('Source format',src.get('format'),'')]+r['naming']
                 def metadata_cell(text,row,col,header=False,issue=False):
                     w=plain_label(text,comp.ROW_TEXT,header or col==0); w.setAlignment(T.AlignLeft|(T.AlignVCenter if header else T.AlignTop)); w.setWordWrap(not header)
@@ -4395,7 +4448,7 @@ def start_gui(fontlab, QtCore, QtGui):
                 invalidate()
                 try:
                     engine=load_exact_readonly_module(companion_script_hint('FontAudit.py'),'FontAudit.py','_nt_font_audit',('scan','context'))
-                    state['result']=engine.scan(fontlab); state['context']=current_font_context(fontlab); render(); self.record_event('Font Audit','Scan','Completed','Read-only font production audit')
+                    state['audit_engine']=engine; state['result']=engine.scan(fontlab); state['context']=current_font_context(fontlab); render(); self.record_event('Font Audit','Scan','Completed','Read-only font production audit')
                 except Exception as exc:
                     state['result']=None; render(); print(traceback.format_exc()); Q.QMessageBox.warning(page,_nt_tr('Report unavailable'),str(exc))
             refresh.clicked.connect(scan); self._invalidate_font_audit=invalidate; select(0)
@@ -4662,6 +4715,7 @@ def start_gui(fontlab, QtCore, QtGui):
             return page
 
         def refresh_context(self):
+            self.refresh_variable_availability()
             snap = current_font_context(fontlab)
             _nt_ui(self.context_label, 'setText', snap["font"])
             _nt_ui(self.context_label, 'setToolTip', snap["font"])
@@ -6937,6 +6991,9 @@ def start_gui(fontlab, QtCore, QtGui):
             self.set_native_latest(_nt_tr("Preview JSON exported. Font unchanged."))
 
         def closeEvent(self, event):
+            timer = getattr(self, '_variable_context_timer', None)
+            if timer is not None:
+                timer.stop()
             cache = sys.__dict__.setdefault(WINDOW_CACHE_KEY, {})
             if cache.get("window") is self:
                 cache.pop("window", None)

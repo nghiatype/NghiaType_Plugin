@@ -146,3 +146,59 @@ def scan(fl):
     return dict(source=source, char_map=char_map, identity=ident, glyph_count=len(names), masters=rows, metrics=metrics, naming=naming,
                 zones=zones, high=high,low=low,suggested=suggested,upm=upm,
                 unknown=sum(r['unknown'] for r in rows.values()))
+
+
+def specimen_titles(result):
+    """Display names only: preserve all original metadata in the audit table."""
+    values={key:value for key,value,_ in result['naming']}
+    family=values.get('Typographic Family') or values.get('Family Name') or values.get('PostScript Name') or result.get('source',{}).get('filename') or '--'
+    full=values.get('CFF Full Name') or family
+    def clean(value):
+        # FontLab can generate synthetic style names such as :op=18,wd=100,wt=400.
+        return re.split(r'\s*:\s*[A-Za-z0-9_]+\s*[=<>]',str(value),maxsplit=1)[0].strip()
+    family=clean(family) or '--'; full=clean(full) or family
+    return tuple(dict.fromkeys((full,family)))
+
+
+def naming_specimen(pkg,result,active,Q,T,preview):
+    """Try actual glyph outlines for one master at a time; never mix masters.
+
+    Sparse layers use native interpolation at the requested master. If that
+    fails, a complete specimen at the design default is explicitly identified.
+    No font writes, export, installation, or OS font selection.
+    """
+    masters=tuple(str(m) for m in (read(pkg,'masters',()) or ()))
+    default=str(read(pkg,'defaultMaster','') or '')
+    candidates=tuple(dict.fromkeys(m for m in (active,default) if m in masters))
+    for master in candidates:
+        location=None
+        glyph_cache={}
+        for title in specimen_titles(result):
+            if not title or len(title)>100: continue
+            try:
+                path=Q.QPainterPath(); path.setFillRule(T.Qt.WindingFill); x=0.0
+                for ch in title:
+                    name=result['char_map'].get(ord(ch))
+                    if not name: raise ValueError('Missing character')
+                    if name not in glyph_cache:
+                        g=pkg.findName(name)
+                        if g is None: raise ValueError('Missing glyph')
+                        layers=[ly for ly in (read(g,'layers',[]) or []) if str(read(ly,'name',''))==master and read(ly,'isMasterLayer',False) and not read(ly,'isService',False)]
+                        if len(layers)>1: raise ValueError('Ambiguous layer')
+                        if layers: ly=layers[0]
+                        else:
+                            if location is None: location=pkg.location(master)
+                            ly=g.interpolateInstance(location,False)
+                        advance=preview.advance(ly)
+                        part,_=preview.geometry(ly,Q,T,lambda _:None,include_nodes=False)
+                        glyph_cache[name]=(part,advance)
+                    part,advance=glyph_cache[name]
+                    if not read(part,'isEmpty',True):
+                        tx=Q.QTransform(); tx.translate(x,0); path.addPath(tx.map(part))
+                    elif not ch.isspace(): raise ValueError('Outline unavailable')
+                    x+=advance
+                if read(path,'isEmpty',True): raise ValueError('Empty specimen')
+                return path,title,master
+            except Exception:
+                continue
+    raise ValueError('Outline specimen unavailable')

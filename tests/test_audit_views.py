@@ -39,6 +39,19 @@ class Views(unittest.TestCase):
         self.assertEqual(v.map_slice(entries,aa,0,1,{2:6}),[])
         self.assertEqual(v.map_slice(entries,aa,0,0,{2:0}),[])
         self.assertEqual(v.slice_values(entries,aa,2),[0,12])
+    def test_projection_and_default_slice_do_not_depend_on_preview(self):
+        aa=[{'design':(0,0,10)},{'design':(100,400,900)},{'design':(0,0,12)}]
+        rows=[('Master','A',(0,100,0)),('Master','B',(10,900,12)),('Instance','C',(5,400,0))]
+        self.assertEqual(v.map_display_entries(rows,aa,0,1),rows)
+        self.assertEqual(v.map_display_entries(rows,aa,0,1,True),[rows[0],rows[2]])
+        self.assertEqual(v.map_display_entries(rows,aa,2,1),rows)
+        self.assertEqual(v.map_display_entries(rows,aa,0,0),[])
+    def test_nearest_master_is_a_complete_real_location(self):
+        aa=[{'design':(0,0,10)},{'design':(100,400,900)},{'design':(0,0,12)}]
+        rows=[('Master','A',(10,100,0)),('Master','B',(10,900,12)),('Instance','C',(10,400,7))]
+        self.assertEqual(v.nearest_location(rows,aa,(9,800,11),'Master'),rows[1])
+        self.assertEqual(v.nearest_location(rows,aa,(0,100,0),'Instance'),rows[2])
+        self.assertIsNone(v.nearest_location([],aa,None))
     def test_map_clusters_preserve_real_points_and_types(self):
         aa=[{'design':(0,0,10)},{'design':(100,400,900)}]
         entries=[('Master','A',(0,100)),('Instance','B',(0,100)),('Master','C',(10,900)),('Master','Out',(11,900))]

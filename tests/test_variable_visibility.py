@@ -116,3 +116,78 @@ class QuietScanAndMarkers(unittest.TestCase):
         self.assertIn('comp.AXIS_PREVIEW_CURSOR,c[',source)
         self.assertEqual(source.count("comp.AXIS_MARKERS['Default'][0]"),2)
         self.assertIn('comp.button_icon(b,QtCore,Q,host.system_icon_font_family,code,fg,comp.AXIS_MARKER_SIZE)',source)
+
+
+class VariableWorkspaceAvailability(unittest.TestCase):
+    """Exercise the real shell functions without loading FontLab or Qt."""
+    def setUp(self):
+        self.source = SOURCE.parents[2] / 'NghiaType.py'
+        tree = ast.parse(self.source.read_text(encoding='utf-8'))
+        names = {'read_qt_value', 'variable_workspace_lock_reason',
+                 'refresh_variable_availability', 'poll_variable_context',
+                 'paint_variable_availability', 'navigate_to'}
+        funcs = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name in names]
+        self.ns = dict(_nt_ui=lambda obj, method, *a: getattr(obj, method)(*a),
+                       _nt_tr=lambda s:s, sys=SimpleNamespace(platform='win32'),
+                       WINDOWS_LOCK_GLYPH='lock', M3_LIGHT={'onPrimary':'white','outline':'gray','onSurfaceVariant':'black'})
+        exec(compile(ast.Module(body=funcs,type_ignores=[]), str(self.source),'exec'),self.ns)
+        self.host_api = SimpleNamespace(CurrentFont=lambda:object(), flPackage=lambda f:SimpleNamespace(axes=[]))
+        self.ns['fontlab'] = self.host_api
+
+    def test_axis_metadata_not_master_count(self):
+        reason=self.ns['variable_workspace_lock_reason']
+        self.assertIn('variation axes',reason(self.host_api))
+        for axes in ([object()], lambda:[object()], [object()]*5):
+            self.host_api.flPackage=lambda f,a=axes:SimpleNamespace(axes=a,mastersCount=1)
+            self.assertEqual(reason(self.host_api),'')
+        self.host_api.flPackage=lambda f:SimpleNamespace(axes=[],mastersCount=390)
+        self.assertIn('variation axes',reason(self.host_api))
+        self.host_api.CurrentFont=lambda:None
+        self.assertIn('Open a font',reason(self.host_api))
+
+    def test_unknown_axes_do_not_lock_a_possible_variable_font(self):
+        reason=self.ns['variable_workspace_lock_reason']
+        for package in (SimpleNamespace(),SimpleNamespace(axes=None),SimpleNamespace(axes=lambda:1/0)):
+            self.host_api.flPackage=lambda f,p=package:p
+            self.assertEqual(reason(self.host_api),'')
+        self.host_api.flPackage=lambda f:1/0
+        self.assertEqual(reason(self.host_api),'')
+
+    def test_sidebar_and_mini_lock_and_restore_without_repeated_paints(self):
+        class Control:
+            def __init__(self): self.enabled=True; self.calls=0
+            def setEnabled(self,value): self.enabled=value; self.calls+=1
+            def setToolTip(self,value): self.tooltip=value
+            def setText(self,value): self.text=value
+            def setStyleSheet(self,value): self.style=value
+        s=SimpleNamespace(_variable_lock_reason=None,nav_buttons=[Control() for _ in range(8)],
+            mini_buttons={i:Control() for i in range(8)},nav_badges=[Control() for _ in range(8)],
+            nav_titles=[Control() for _ in range(8)],nav_icon_specs=[('axis','Segoe Fluent Icons',16)]*8,
+            nav_icon_styles=['font-size:16px;']*8,system_icon_font_family='Segoe Fluent Icons',
+            pages=SimpleNamespace(currentIndex=6),isVisible=True)
+        s.navigate_to=lambda i:setattr(s.pages,'currentIndex',i)
+        s.paint_variable_availability=lambda:self.ns['paint_variable_availability'](s)
+        s.refresh_variable_availability=lambda:self.ns['refresh_variable_availability'](s)
+        self.assertFalse(s.refresh_variable_availability())
+        self.assertEqual(s.pages.currentIndex,0)
+        for c in (s.nav_buttons[6],s.mini_buttons[6]):
+            self.assertFalse(c.enabled);self.assertIn('variation axes',c.tooltip)
+        self.assertEqual(s.nav_badges[6].text,'lock');self.assertEqual(s.mini_buttons[6].text,'lock')
+        self.assertTrue(all(c.enabled for i,c in enumerate(s.nav_buttons) if i!=6))
+        self.ns['poll_variable_context'](s)
+        self.assertEqual(s.nav_buttons[6].calls,1)
+        self.host_api.flPackage=lambda f:SimpleNamespace(axes=[object()])
+        self.ns['poll_variable_context'](s)
+        self.assertTrue(s.nav_buttons[6].enabled);self.assertTrue(s.mini_buttons[6].enabled)
+        self.assertEqual(s.nav_badges[6].text,'axis');self.assertEqual(s.mini_buttons[6].text,'axis')
+        self.assertEqual(s.pages.currentIndex,0)
+        s.isVisible=False;self.host_api.CurrentFont=lambda:None
+        self.ns['poll_variable_context'](s)
+        self.assertTrue(s.nav_buttons[6].enabled)
+
+    def test_navigation_guard_precedes_lazy_page_creation(self):
+        s=SimpleNamespace(nav_buttons=[None]*8,refresh_variable_availability=lambda:False)
+        self.ns['navigate_to'](s,6) # no lazy page or Qt objects available
+        src=self.source.read_text(encoding='utf-8')
+        self.assertIn('self._variable_context_timer.start(1000)',src)
+        self.assertIn("timer = getattr(self, '_variable_context_timer', None)\n            if timer is not None:\n                timer.stop()",src)

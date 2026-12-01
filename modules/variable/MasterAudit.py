@@ -59,8 +59,9 @@ def state(obj):
     return tuple(optional(obj,key) for key in ('isChanged','hasHistoryStates'))
 
 
-def snapshot(g):
-    return (tuple(sorted((k,len(v)) for k,v in inventory(g).items())), state(g))
+def snapshot(g,stored=None):
+    if stored is None: stored=inventory(g)
+    return (tuple(sorted((k,len(v)) for k,v in stored.items())), state(g))
 
 
 def detail(layer):

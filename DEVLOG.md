@@ -4,6 +4,36 @@ This document preserves the historical development record, from Vietnamese Kerni
 
 Tài liệu giữ nguyên lịch sử phát triển từ Vietnamese Kerning Assistant đến plugin đa module hiện tại. Các ghi chú Alpha/Beta phản ánh từng giai đoạn, không nhất thiết là hành vi của bản hiện hành.
 
+## 01 December 2026 — NghiaType Plugin 2.1.2
+
+**Patch release — Sparse master previews, responsiveness and workspace availability. / Bản cập nhật — xem trước Sparse Masters, hiệu năng và trạng thái module.**
+
+### English
+
+- Use an exact stored glyph layer when available; otherwise prefer FontLab native interpolation. If native interpolation returns no outline for a composite, use the glyph's available master locations and component references for an experimental fallback. Missing stored layers alone are not proof of a broken variable font.
+- Reuse normalized master locations and numerical interpolation data during preview gestures, coalesce coordinate updates at 50 ms, and avoid redundant outline, node and widget work. Keep the previous frame while calculating a new one; refresh on release.
+- Stabilize preview baseline and scale. Move advance width into the canvas below the glyph and retain coordinate chips in the footer.
+- Make master and named-instance markers interactive; preserve preview coordinates when switching between 1D Tracks and 2D Map. When Default slice only is off, plot projected locations rather than requiring an exact slice. Disable wheel-driven axis and dropdown value changes while retaining scrolling.
+- Improve Font Audit naming previews for fonts with coordinate-based master names and sparse layers, preferring the active font's outlines; retain the default-master and UI-font fallbacks. Align the backup path input and Browse button.
+- Disable Variable Check for static fonts and when no font is open, using variation-axis metadata and synchronizing sidebar and mini-bar availability. Unknown metadata does not automatically lock the workspace.
+- Preserve the 7z-first release checker, existing font-editing engines and manual font-saving workflow. No automatic font writes are introduced by these preview changes.
+- User-reported FontLab checks passed on the tested Google Sans, Google Sans Code, Noto Sans and Roboto Flex fonts after Sparse Preview Test 6. Earlier testing covered Google Sans Flex. These checks do not establish universal compatibility or exact exported-font interpolation equivalence.
+- Promote the tested Sparse Preview Test 6 snapshot to public version `2.1.2` without further functional changes. Release asset: `NghiaTypePlugin-2.1.2.7z`; tag: `v2.1.2`.
+
+### Tiếng Việt
+
+- Ưu tiên đọc layer glyph đã lưu khi tọa độ trùng khớp; nếu không, dùng nội suy native FontLab. Khi nội suy composite không trả về outline, dùng tập master thực tế của glyph và tham chiếu component làm phương án dự phòng thử nghiệm. Thiếu layer lưu trực tiếp không đồng nghĩa variable font bị lỗi.
+- Tái sử dụng tọa độ master chuẩn hóa và dữ liệu nội suy trong mỗi thao tác preview, gộp cập nhật tọa độ theo khoảng 50 ms, hạn chế đọc outline, node và cập nhật widget trùng lặp. Giữ frame cũ trong lúc tính frame mới, cập nhật lại khi thả chuột.
+- Ổn định baseline và tỷ lệ preview. Chuyển advance width vào canvas bên dưới glyph, giữ chip tọa độ ở footer.
+- Cho phép bấm marker master và named instance; giữ tọa độ khi chuyển 1D Tracks và 2D Map. Khi tắt Default slice only, hiển thị các vị trí chiếu trên hai trục. Lăn chuột không tự đổi giá trị trục hoặc dropdown nhưng vẫn cuộn được vùng nội dung.
+- Cải thiện xem trước tên font trong Font Audit cho font có tên master chứa tọa độ và layer thưa, ưu tiên outline của font đang mở; giữ phương án dự phòng master mặc định và font giao diện. Đồng bộ kích thước ô đường dẫn backup và nút Browse.
+- Khóa Variable Check với static font hoặc khi chưa mở font, dựa trên metadata trục biến thiên; đồng bộ sidebar và mini bar. Không tự khóa khi chưa đọc được metadata.
+- Giữ Update Checker ưu tiên 7z, các engine chỉnh sửa font và quy trình lưu font thủ công. Thay đổi preview không bổ sung thao tác tự ghi font.
+- Người dùng xác nhận các font Google Sans, Google Sans Code, Noto Sans và Roboto Flex đã test PASS sau Sparse Preview Test 6; Google Sans Flex đã được kiểm tra ở các lượt trước. Kết quả không bảo đảm tương thích mọi font hoặc nội suy chính xác tuyệt đối như font đã xuất.
+- Chuyển snapshot Sparse Preview Test 6 sang phiên bản chính thức `2.1.2`, không thay đổi thêm chức năng. File phát hành: `NghiaTypePlugin-2.1.2.7z`; tag: `v2.1.2`.
+
+Offline release checks: 260 unit tests passed; 70 Python files compiled. / Kiểm tra đóng gói offline: 260 unit test đạt, 70 file Python hợp lệ.
+
 ## 01 December 2026 — NghiaType Plugin 2.1.1
 
 **Patch release — Update Checker UX / Bản cập nhật nhỏ — trải nghiệm kiểm tra cập nhật.**
