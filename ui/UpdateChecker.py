@@ -20,21 +20,22 @@ def version_tuple(value):
 
 
 def release_download_url(data, tag, version):
-    """Accept only the uploaded, version-matched official ZIP for this repository."""
-    name = "NghiaTypePlugin-" + version + ".zip"
-    expected = RELEASES_URL + "/download/" + tag + "/" + name
+    """Accept only uploaded version-matched official archives; prefer 7z."""
     assets = data.get("assets")
     if isinstance(assets, list):
-        for asset in assets:
-            if (isinstance(asset, dict) and asset.get("name") == name
-                    and asset.get("state") == "uploaded"
-                    and asset.get("browser_download_url") == expected):
-                return expected
+        for extension in (".7z", ".zip"):
+            name = "NghiaTypePlugin-" + version + extension
+            expected = RELEASES_URL + "/download/" + tag + "/" + name
+            for asset in assets:
+                if (isinstance(asset, dict) and asset.get("name") == name
+                        and asset.get("state") == "uploaded"
+                        and asset.get("browser_download_url") == expected):
+                    return expected
     return ""
 
 
 def check_latest_details(installed, opener=None):
-    """Return (status, version, release URL, ZIP URL or empty). No file writes."""
+    """Return (status, version, release URL, archive URL or empty). No file writes."""
     try:
         # The installed build can be a preview; remote releases remain stable-only.
         preview = re.fullmatch(r"([vV]?\d+\.\d+\.\d+)-(?:alpha|beta|rc)\.[1-9][0-9]*", str(installed))

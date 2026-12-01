@@ -53,6 +53,18 @@ class UpdateAssets(unittest.TestCase):
         name='NghiaTypePlugin-2.1.1.zip'
         url=u.RELEASES_URL+'/download/v2.1.1/'+name
         self.assertEqual(self.check([dict(name=name,state='uploaded',browser_download_url=url)],'2.1.0',tag_name='v2.1.1'),('available','2.1.1',u.RELEASES_URL+'/tag/v2.1.1',url))
+    def test_7z_release(self):
+        name='NghiaTypePlugin-2.1.1.7z'
+        url=u.RELEASES_URL+'/download/v2.1.1/'+name
+        asset=dict(name=name,state='uploaded',browser_download_url=url)
+        self.assertEqual(self.check([asset],'2.1.0',tag_name='v2.1.1'),('available','2.1.1',u.RELEASES_URL+'/tag/v2.1.1',url))
+    def test_prefer_7z(self):
+        asset=dict(self.asset,name=self.asset['name'].replace('.zip','.7z'),browser_download_url=self.download.replace('.zip','.7z'))
+        self.assertEqual(self.check([self.asset,asset])[-1],asset['browser_download_url'])
+    def test_invalid_7z_falls_back_to_zip(self):
+        asset=dict(self.asset,name=self.asset['name'].replace('.zip','.7z'),browser_download_url='https://example.org/wrong.7z')
+        self.assertEqual(self.check([asset,self.asset])[-1],self.download)
+        self.assertEqual(self.check([asset])[-1],'')
     def test_timeout(self):
         def fail(*a,**k): raise TimeoutError()
         self.assertEqual(u.check_latest_details('2.1.1',fail),('network','',u.RELEASES_URL,''))

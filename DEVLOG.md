@@ -8,12 +8,14 @@ Tài liệu giữ nguyên lịch sử phát triển từ Vietnamese Kerning Assi
 
 **Patch release — Update Checker UX / Bản cập nhật nhỏ — trải nghiệm kiểm tra cập nhật.**
 
-- After a newer stable release is detected, show a primary Download action when the official version-matched ZIP is available. Keep the secondary View releases action. / Khi phát hiện bản ổn định mới có ZIP đúng phiên bản, hiển thị nút Tải xuống chính và giữ nút Xem bản phát hành.
-- Use the uploaded GitHub release asset from the configured repository; if the expected ZIP is unavailable, retain the release page action. Browser download only, no automatic installation. / Dùng asset đã tải lên đúng repository; nếu chưa có ZIP phù hợp, vẫn mở được trang phát hành. Chỉ tải qua trình duyệt, không tự cài đặt.
+- After a newer stable release is detected, show a primary Download action when the official version-matched 7z or ZIP archive is available. Keep the secondary View releases action. / Khi phát hiện bản ổn định mới có 7z hoặc ZIP đúng phiên bản, hiển thị nút Tải xuống chính và giữ nút Xem bản phát hành.
+- Use the uploaded GitHub release asset from the configured repository; if the expected archive is unavailable, retain the release page action. Browser download only, no automatic installation. / Dùng asset đã tải lên đúng repository; nếu chưa có gói phù hợp, vẫn mở được trang phát hành. Chỉ tải qua trình duyệt, không tự cài đặt.
 - Keep the 2.1.0 font engines, workspaces, palettes and layout unchanged outside the update controls. Preserve the separate English and Vietnamese README sections and encoding installation guide. / Giữ nguyên engine, các module, bảng màu và layout ngoài cụm cập nhật; giữ README tách riêng Anh–Việt và hướng dẫn cài encoding.
-- Promote the public version and Macro label to `2.1.1`. Release asset: `NghiaTypePlugin-2.1.1.zip`; tag: `v2.1.1`. / Cập nhật phiên bản và nhãn Macro.
+- Promote the public version and Macro label to `2.1.1`. Release asset: `NghiaTypePlugin-2.1.1.7z`; tag: `v2.1.1`. / Cập nhật phiên bản và nhãn Macro.
 
-- Offline verification: 235 unit tests passed, including update asset matching and settings action callbacks with widget doubles. Actual FontLab rendering and browser download remain to be verified. / 235 unit test offline đạt; chưa kiểm chứng giao diện FontLab và tải qua trình duyệt thực tế.
+- Prefer the official `.7z` release asset; accept `.zip` as a fallback. / Ưu tiên gói `.7z`, hỗ trợ `.zip` dự phòng.
+
+- Offline verification: 238 unit tests passed, including update asset matching and settings action callbacks with widget doubles. Actual FontLab rendering and browser download remain to be verified. / 238 unit test offline đạt; chưa kiểm chứng giao diện FontLab và tải qua trình duyệt thực tế.
 
 ## 01 December 2026 — NghiaType Plugin 2.1.0
 
