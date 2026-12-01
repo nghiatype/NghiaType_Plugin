@@ -48,7 +48,7 @@ The encoding is included in the release ZIP. You can also [download NghiaType.en
 
 The encoding contains 1,279 unique glyph names, including Vietnamese, Latin and additional Greek and Cyrillic entries. It organizes glyphs by name and makes missing glyphs easier to see. It does not create or rename glyphs, change Unicode mappings or guarantee shaping support. Installing the encoding is recommended for the NghiaType workflow, but is not required to start the plugin.
 
-See the [FontLab 8 encoding tutorial](https://help.fontlab.com/fontlab/8/tutorials/calfonts/3.%20Fitting%20and%20Spacing/3e-5%20Copying%20Kerning%20into%20Another%20Master/) for the default encoding folder location.
+See [Importing Settings and Shortcuts into FontLab 8](https://help.fontlab.com/fontlab/8/tutorials/calfonts/0.%20Installation%20and%20Set%20Up/00a%20Importing%20Settings%20and%20Shortcuts%20into%20FL%208/), under **Import/Export Recipes, Encoding, and Codepages**, for the default user data folder location.
 
 #### 3. Run the plugin
 
@@ -153,7 +153,7 @@ File encoding đã có sẵn trong ZIP. Bạn cũng có thể [tải riêng Nghi
 
 Encoding gồm 1.279 tên glyph không trùng lặp, bao gồm tiếng Việt, Latin và một số glyph Greek, Cyrillic. File giúp sắp xếp glyph theo tên và dễ nhận biết glyph còn thiếu. Encoding không tự tạo glyph, đổi tên glyph, thay đổi Unicode hay bảo đảm khả năng shaping. Nên cài encoding để thuận tiện khi làm việc với NghiaType, nhưng plugin vẫn có thể khởi động nếu chưa cài file này.
 
-Tham khảo [hướng dẫn encoding của FontLab 8](https://help.fontlab.com/fontlab/8/tutorials/calfonts/3.%20Fitting%20and%20Spacing/3e-5%20Copying%20Kerning%20into%20Another%20Master/) để biết vị trí thư mục mặc định.
+Tham khảo [hướng dẫn nhập dữ liệu vào FontLab 8](https://help.fontlab.com/fontlab/8/tutorials/calfonts/0.%20Installation%20and%20Set%20Up/00a%20Importing%20Settings%20and%20Shortcuts%20into%20FL%208/), mục **Import/Export Recipes, Encoding, and Codepages**, để biết vị trí thư mục dữ liệu người dùng mặc định.
 
 #### 3. Khởi chạy plugin
 
