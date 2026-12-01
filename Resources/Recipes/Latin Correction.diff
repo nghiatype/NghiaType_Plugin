@@ -1,0 +1,46 @@
+--- alias.dat (local baseline)
++++ alias.dat (Latin Correction)
+@@ -144,0 +145,2 @@
++Gcedilla G+commaaccentcomb.case
++Gcedilla G+commaaccentcomb
+@@ -206,0 +209,2 @@
++Kcedilla K+commaaccentcomb.case
++Kcedilla K+commaaccentcomb
+@@ -221,0 +226,2 @@
++Lcaron L+caroncomb.alt.case
++Lcaron L+caroncomb.alt
+@@ -227,0 +234,2 @@
++Lcedilla L+commaaccentcomb.case
++Lcedilla L+commaaccentcomb
+@@ -250,0 +259,2 @@
++Ncedilla N+commaaccentcomb.case
++Ncedilla N+commaaccentcomb
+@@ -316,0 +327,2 @@
++Rcedilla R+commaaccentcomb.case
++Rcedilla R+commaaccentcomb
+@@ -344,0 +357,2 @@
++Scommaaccent S+commaaccentcomb.case
++Scommaaccent S+commaaccentcomb
+@@ -361,0 +376,2 @@
++Tcommaaccent T+commaaccentcomb.case
++Tcommaaccent T+commaaccentcomb
+@@ -642,0 +659 @@
++dcaron d+caroncomb.alt
+@@ -740,0 +758 @@
++gcedilla g+commaaccentcomb.alt
+@@ -836,0 +855 @@
++kcedilla k+commaaccentcomb
+@@ -850,0 +870 @@
++lcaron l+caroncomb.alt
+@@ -855,0 +876 @@
++lcedilla l+commaaccentcomb
+@@ -885,0 +907 @@
++ncedilla n+commaaccentcomb
+@@ -983,0 +1006 @@
++rcedilla r+commaaccentcomb
+@@ -1012,0 +1036 @@
++scommaaccent s+commaaccentcomb
+@@ -1031,0 +1056 @@
++tcaron t+caroncomb.alt
+@@ -1039,0 +1065 @@
++tcommaaccent t+commaaccentcomb

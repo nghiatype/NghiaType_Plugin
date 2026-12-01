@@ -59,7 +59,21 @@ MAX_CLASSES_PER_APPLY = 20
 MAX_MEMBERSHIPS_PER_APPLY = 200
 # ----------------------------------------------------------------------
 
-BASES = "AEIOUYaeiouyDd"
+BASES = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+# Shared read-only Latin data, loaded by path for FontLab's PythonQt macro host.
+import importlib.util as _latin_import
+import os as _latin_os
+_latin_spec = _latin_import.spec_from_file_location('_nghiatype_latin', _latin_os.path.join(_latin_os.path.dirname(_latin_os.path.dirname(_latin_os.path.abspath(__file__))), 'GlyphLatin.py'))
+latin = _latin_import.module_from_spec(_latin_spec)
+_latin_spec.loader.exec_module(latin)
+# Keep separate families for AE, Oslash and Ezh; accept their actual aliases.
+_EXTRA_BASES = {n: c for c, names in latin.EXTRA_BASE_NAMES.items() for n in names}
+BASES = tuple(BASES) + tuple(_EXTRA_BASES)
+
+def kerning_base(value):
+    return _EXTRA_BASES.get(value, value)
+
+
 SHAPES = {
     "a": ("", "\u0302", "\u0306"),
     "e": ("", "\u0302"),
@@ -93,7 +107,7 @@ APPLY_TESTED_MODES = frozenset(("KernLeft", "KernRight"))
 
 
 def codepoint_bases():
-    mapping = {0x0110: "D", 0x0111: "d"}
+    mapping = {cp: r[0] for cp,r in latin.RECORDS.items()}
     for letter, shapes in SHAPES.items():
         for base in (letter, letter.upper()):
             for shape in shapes:
@@ -114,6 +128,9 @@ def base_from_name(name, cp_bases):
     encoded = UNICODE_NAME_RE.fullmatch(name)
     if encoded:
         return cp_bases.get(int(encoded.group(1), 16))
+    cp = latin.codepoint(name)
+    if cp in cp_bases:
+        return cp_bases[cp]
     match = VIET_NAME_RE.fullmatch(name)
     if match is None:
         return None
@@ -179,9 +196,9 @@ def class_bases(members):
     for member in members:
         for base in BASES:
             if member == base:
-                bases.add((base, ""))
+                bases.add((kerning_base(base), ""))
             elif member.startswith(base + "."):
-                bases.add((base, member[len(base):]))
+                bases.add((kerning_base(base), member[len(base):]))
     return bases
 
 

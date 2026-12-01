@@ -6,7 +6,7 @@ Keep this file ASCII-only for FontLab's macro editor. Unicode UI strings use
 Python escapes. This is a NEW experimental GUI; it does not change V1 Stable.
 
 The companion Core is the *unchanged*:
-    NghiaType_Native_Core_V2_Alpha1_4_1_SCOPED_GUARDED_FL8(1).py
+    NativeCore.py
 
 Scan and selected Preview are read-only. The only font mutation is a guarded,
 step-by-step native group write on a disposable, single-master FontLab 8 COPY,
@@ -15,6 +15,26 @@ FontLab 9 and unknown application versions are strictly PREVIEW ONLY.
 """
 
 from __future__ import print_function
+
+import sys as _nt_locale_sys
+
+def _nt_tr(text):
+    live = _nt_locale_sys.__dict__.get('_nghiatype_live_language')
+    if live is not None: return live.text(text)
+    return _nt_locale_sys.__dict__.get('_nghiatype_ui_messages', {}).get(text, text) if isinstance(text, str) else text
+
+def _nt_ui(obj, method, *args, **kwargs):
+    live = _nt_locale_sys.__dict__.get('_nghiatype_live_language')
+    return live.call(obj, method, *args, **kwargs) if live is not None else getattr(obj, method)(*args, **kwargs)
+
+def _nt_new(factory, *args, **kwargs):
+    live = _nt_locale_sys.__dict__.get('_nghiatype_live_language')
+    return live.new(factory, *args, **kwargs) if live is not None else factory(*args, **kwargs)
+
+import sys as _nt_sys
+
+def _nt_color(value):
+    return _nt_sys.__dict__.get('_nghiatype_ui_colorize', str)(value)
 
 import importlib.util
 import json
@@ -30,7 +50,7 @@ GUI_BUILD = "V2 Alpha.1.9"
 GUI_VERSION = GUI_BUILD + " / Refined Layout"
 KEY = "_nghiatype_native_v2_gui_alpha1"
 CORE_PATH_KEY = "_nghiatype_native_v2_core_path"
-CORE_PREFIX = "NghiaType_Native_Core_V2_Alpha1_4_1_SCOPED_GUARDED_FL8"
+CORE_PREFIX = "NativeCore.py"
 
 
 def qt_text(widget, name="text"):
@@ -53,23 +73,20 @@ def qt_checked(widget):
 
 def native_core_path_hint():
     """Locate the supplied Alpha core, never the legacy OpenType V1 core."""
-    remembered = str(sys.__dict__.get(CORE_PATH_KEY, "") or "")
-    if remembered and os.path.isfile(remembered):
-        return remembered
     directory = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else ""
-    if not directory or not os.path.isdir(directory):
-        return ""
-    matches = sorted(
-        os.path.join(directory, item) for item in os.listdir(directory)
-        if item.startswith(CORE_PREFIX) and item.lower().endswith(".py")
-    )
-    return matches[0] if len(matches) == 1 else ""
+    if directory:
+        target = os.path.join(directory, CORE_PREFIX)
+        return target if os.path.isfile(target) else ""
+    remembered = str(sys.__dict__.get(CORE_PATH_KEY, "") or "")
+    if remembered and os.path.isfile(remembered) and ntpath.basename(remembered) == CORE_PREFIX:
+        return remembered
+    return ""
 
 
 def load_native_core(path):
     """Explicit file-based import; importing does NOT execute the Core main()."""
     path = str(path or "").strip()
-    if not os.path.isfile(path) or not ntpath.basename(path).startswith(CORE_PREFIX):
+    if not os.path.isfile(path) or ntpath.basename(path) != CORE_PREFIX:
         raise RuntimeError("Select the unmodified Native Core V2 Alpha.1.4.1 .py file.")
     spec = importlib.util.spec_from_file_location("_nghiatype_native_v2_scoped_core", path)
     if spec is None or spec.loader is None:
@@ -166,6 +183,14 @@ def scan_native(fontlab, core):
     pairs = core.snapshot_pairs(kerning)
     available, candidates, origin, scan_issues = core.detect_vietnamese(font)
     safe_all, blocked, plan_issues = core.make_plan(groups, available, candidates)
+    language_tags = {}
+    for name in origin:
+        try:
+            cps = font[name].unicodes or ()
+            tags = tuple(dict.fromkeys(t for cp in cps for t in core.latin.tags(cp)))
+        except Exception:
+            tags = ()
+        language_tags[name] = tags or core.latin.name_tags(name)
     return {
         "font_path": path,
         "master": master,
@@ -174,6 +199,7 @@ def scan_native(fontlab, core):
         "pairs": pairs,
         "available": available,
         "origin": origin,
+        "language_tags": language_tags,
         "safe_all": safe_all,
         "blocked": blocked,
         "issues": list(scan_issues) + list(plan_issues),
@@ -365,10 +391,17 @@ def report_data(snap, preview, major, result=None):
 
 
 def start_gui(fontlab, core, QtCore, QtGui):
+    import sys
+    from importlib.util import spec_from_file_location, module_from_spec
+    theme_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'ui', 'Theme.py')
+    spec = spec_from_file_location('_nghiatype_native_theme', theme_path)
+    theme = module_from_spec(spec)
+    spec.loader.exec_module(theme)
+    ui_family, code_family = theme.native_fonts(QtGui, sys.platform)
     class Window(QtGui.QDialog):
         def __init__(self, parent=None):
             QtGui.QDialog.__init__(self, parent)
-            self.setWindowTitle("NghiaType | Native Kerning V2 | " + GUI_VERSION)
+            _nt_ui(self, 'setWindowTitle', "NghiaType | Native Kerning V2 | " + GUI_VERSION)
             try:
                 self.setWindowFlags(
                     self.windowFlags() & ~QtCore.Qt.WindowContextHelpButtonHint
@@ -393,9 +426,10 @@ def start_gui(fontlab, core, QtCore, QtGui):
             self._saved_split_sizes = [550, 235]
             self.connections = []
 
+            self.setFont(theme.native_font(QtGui, ui_family, 12))
             self.setStyleSheet("""
                 QDialog { background:#FAF9F5; color:#1D1B16;
-                    font-family:'Be Vietnam Pro','Segoe UI',Arial; font-size:12px; }
+                     font-size:12px; }
                 QLabel { color:#1D1B16; }
                 QLineEdit, QTreeWidget, QPlainTextEdit {
                     color:#1D1B16; background:#FAF9F5;
@@ -406,25 +440,25 @@ def start_gui(fontlab, core, QtCore, QtGui):
                 QLineEdit:focus { border:2px solid #004D40; }
                 QTreeWidget { background:#FFFFFF;
                     alternate-background-color:#F7F8F3; outline:none; }
-                QTreeWidget::item { padding:8px 5px; }
+                QTreeWidget::item { padding:0px 8px; min-height:36px; font-size:13px; }
                 QTreeWidget::item:selected { color:#00201A;
                     background:#CCEBE2; }
                 QHeaderView::section { background:#F4F2EE; color:#625E55;
                     border:0; border-bottom:1px solid #E8E2D5;
                     padding:10px 7px; font-weight:bold; }
                 QPlainTextEdit { padding:12px;
-                    font-family:'Fragment Mono',Consolas,monospace;
+                    
                     font-size:11px; }
                 QPushButton { color:#004D40; background:#E7EBDD; border:0;
-                    border-radius:16px; padding:9px 14px; font-weight:bold; }
+                    border-radius:16px; padding:9px 14px; font-weight:normal; }
                 QPushButton:hover { background:#CCEBE2; }
                 QPushButton:disabled { background:#EEEDE7; color:#9C9A91; }
                 QPushButton#scan { background:#004D40; color:white;
                     border-radius:21px; font-size:13px;
-                    padding:10px 19px; font-weight:bold; }
+                    padding:10px 19px; font-weight:normal; }
                 QPushButton#scan:hover { background:#006655; }
                 QPushButton#apply { background:#BA1A1A; color:white;
-                    border-radius:20px; font-weight:bold; }
+                    border-radius:20px; font-weight:normal; }
                 QPushButton#apply:hover { background:#941515; }
                 QPushButton#apply:disabled { background:#E8E2D5;
                     color:#8B877F; }
@@ -462,10 +496,10 @@ def start_gui(fontlab, core, QtCore, QtGui):
             hero_layout.setSpacing(13)
             brand = QtGui.QVBoxLayout()
             brand.setSpacing(3)
-            heading = QtGui.QLabel("NghiaType  /  Native Kerning")
-            heading.setFont(QtGui.QFont("Plus Jakarta Sans", 16, QtGui.QFont.Bold))
+            heading = _nt_new(QtGui.QLabel, _nt_tr("NghiaType  /  Native Kerning"))
+            heading.setFont(theme.native_font(QtGui, ui_family, 22, True))
             heading.setStyleSheet("color:#004D40;background:transparent;border:0;")
-            subtitle = QtGui.QLabel(
+            subtitle = _nt_new(QtGui.QLabel, 
                 runtime_version_caption(fontlab, QtCore, self.major)
             )
             subtitle.setStyleSheet(
@@ -479,13 +513,13 @@ def start_gui(fontlab, core, QtCore, QtGui):
                 "FL9  /  PREVIEW ONLY" if self.major == 9 else
                 "UNKNOWN  /  PREVIEW ONLY"
             )
-            self.version_label = QtGui.QLabel(version_text)
+            self.version_label = _nt_new(QtGui.QLabel, version_text)
             self.version_label.setStyleSheet(
                 "color:#004D40;background:#CCEBE2;border-radius:12px;"
                 "padding:10px 12px;font-size:10px;font-weight:bold;"
             )
             hero_layout.addWidget(self.version_label)
-            self.scan_button = QtGui.QPushButton("01   Scan native classes")
+            self.scan_button = _nt_new(QtGui.QPushButton, _nt_tr("01   Scan native classes"))
             self.scan_button.setObjectName("scan")
             self.scan_button.setMinimumHeight(43)
             hero_layout.addWidget(self.scan_button)
@@ -499,13 +533,13 @@ def start_gui(fontlab, core, QtCore, QtGui):
             )
             font_row = QtGui.QHBoxLayout(context)
             font_row.setContentsMargins(15, 9, 15, 9)
-            context_label = QtGui.QLabel("ACTIVE FONT")
+            context_label = _nt_new(QtGui.QLabel, _nt_tr("ACTIVE FONT"))
             context_label.setStyleSheet(
                 "color:#79766E;font-size:10px;font-weight:bold;"
                 "background:transparent;border:0;"
             )
             font_row.addWidget(context_label)
-            self.font_info = QtGui.QLabel("Open a font, then Scan native classes")
+            self.font_info = _nt_new(QtGui.QLabel, _nt_tr("Open a font, then Scan native classes"))
             self.font_info.setStyleSheet(
                 "color:#004D40;font-weight:bold;background:transparent;border:0;"
             )
@@ -519,7 +553,7 @@ def start_gui(fontlab, core, QtCore, QtGui):
                 ("glyphs", "GLYPHS", "#FFFFFF", "#E8E2D5", "#1D1B16", "Font active glyphs"),
                 ("classes", "NATIVE CLASSES", "#E7EBDD", "#CCEBE2", "#004D40", "Classes detected"),
                 ("candidates", "VIET CANDIDATES", "#FFF0D8", "#FFDDB3", "#7A4D00", "Diacritic matches"),
-                ("available", "AVAILABLE ADDS", "#FFF0EE", "#FFDAD6", "#BA1A1A", "Ready to include"),
+                ("available", "AVAILABLE ADDS", "#FFF0EE", _nt_color("#FFDAD6"), "#BA1A1A", "Ready to include"),
             ):
                 frame = QtGui.QFrame()
                 frame.setObjectName("metricCard")
@@ -531,17 +565,17 @@ def start_gui(fontlab, core, QtCore, QtGui):
                 column = QtGui.QVBoxLayout(frame)
                 column.setContentsMargins(16, 9, 12, 9)
                 column.setSpacing(2)
-                caption = QtGui.QLabel(name)
+                caption = _nt_new(QtGui.QLabel, name)
                 caption.setStyleSheet(
                     "background:transparent;border:0;color:" + ink +
                     ";font-size:10px;font-weight:bold;"
                 )
-                val = QtGui.QLabel("\u2014")
-                val.setFont(QtGui.QFont("Plus Jakarta Sans", 23, QtGui.QFont.Bold))
+                val = _nt_new(QtGui.QLabel, "\u2014")
+                val.setFont(theme.native_font(QtGui, ui_family, 22, True))
                 val.setStyleSheet(
                     "color:" + ink + ";background:transparent;border:0;"
                 )
-                tagline = QtGui.QLabel(detail)
+                tagline = _nt_new(QtGui.QLabel, detail)
                 tagline.setStyleSheet(
                     "color:" + ink + ";background:transparent;border:0;font-size:9px;"
                 )
@@ -567,7 +601,7 @@ def start_gui(fontlab, core, QtCore, QtGui):
             workspace_layout.setSpacing(9)
 
             tree_top = QtGui.QHBoxLayout()
-            tree_badge = QtGui.QLabel("02")
+            tree_badge = _nt_new(QtGui.QLabel, "02")
             tree_badge.setAlignment(QtCore.Qt.AlignCenter)
             tree_badge.setFixedSize(30, 30)
             tree_badge.setStyleSheet(
@@ -575,22 +609,22 @@ def start_gui(fontlab, core, QtCore, QtGui):
                 "font-weight:bold;"
             )
             tree_top.addWidget(tree_badge)
-            tree_title = QtGui.QLabel("Browse classes  /  Select proposed glyphs")
-            tree_title.setFont(QtGui.QFont("Plus Jakarta Sans", 13, QtGui.QFont.Bold))
+            tree_title = _nt_new(QtGui.QLabel, _nt_tr("Browse classes  /  Select proposed glyphs"))
+            tree_title.setFont(theme.native_font(QtGui, ui_family, 16, True))
             tree_title.setStyleSheet("color:#004D40;background:transparent;border:0;")
             tree_top.addWidget(tree_title)
             tree_top.addStretch()
             self.filter_input = QtGui.QLineEdit()
             self.filter_input.setMinimumWidth(190)
             self.filter_input.setMaximumWidth(300)
-            self.filter_input.setPlaceholderText("Search classes or glyphs...")
+            _nt_ui(self.filter_input, 'setPlaceholderText', _nt_tr("Search classes or glyphs..."))
             tree_top.addWidget(self.filter_input)
             workspace_layout.addLayout(tree_top)
 
             actions = QtGui.QHBoxLayout()
-            self.all_button = QtGui.QPushButton("Select all")
-            self.none_button = QtGui.QPushButton("Clear")
-            self.selection_label = QtGui.QLabel("0 / 0 memberships")
+            self.all_button = _nt_new(QtGui.QPushButton, _nt_tr("Select all"))
+            self.none_button = _nt_new(QtGui.QPushButton, _nt_tr("Clear"))
+            self.selection_label = _nt_new(QtGui.QLabel, _nt_tr("0 / 0 memberships"))
             self.selection_label.setStyleSheet(
                 "color:#004D40;background:#CCEBE2;border-radius:10px;"
                 "padding:7px 11px;font-weight:bold;"
@@ -598,7 +632,7 @@ def start_gui(fontlab, core, QtCore, QtGui):
             for widget in (self.all_button, self.none_button, self.selection_label):
                 actions.addWidget(widget)
             actions.addStretch()
-            self.focus_button = QtGui.QPushButton("Expand workspace")
+            self.focus_button = _nt_new(QtGui.QPushButton, _nt_tr("Expand workspace"))
             self.focus_button.setObjectName("focus")
             actions.addWidget(self.focus_button)
             workspace_layout.addLayout(actions)
@@ -617,14 +651,14 @@ def start_gui(fontlab, core, QtCore, QtGui):
             class_layout = QtGui.QVBoxLayout(class_panel)
             class_layout.setContentsMargins(12, 12, 12, 10)
             class_layout.setSpacing(6)
-            class_title = QtGui.QLabel("NATIVE CLASSES")
-            class_title.setFont(QtGui.QFont("Plus Jakarta Sans", 11, QtGui.QFont.Bold))
+            class_title = _nt_new(QtGui.QLabel, _nt_tr("NATIVE CLASSES"))
+            class_title.setFont(theme.native_font(QtGui, ui_family, 16, True))
             class_title.setStyleSheet(
                 "color:#004D40;background:transparent;border:0;font-weight:bold;"
             )
             class_layout.addWidget(class_title)
-            class_note = QtGui.QLabel(
-                "Click to inspect  \u2022  Tick to select its glyphs"
+            class_note = _nt_new(QtGui.QLabel, 
+                _nt_tr("Click to inspect  \u2022  Tick to select its glyphs")
             )
             class_note.setStyleSheet(
                 "color:#79766E;background:transparent;border:0;font-size:10px;"
@@ -632,8 +666,8 @@ def start_gui(fontlab, core, QtCore, QtGui):
             class_layout.addWidget(class_note)
             self.class_table = QtGui.QTreeWidget()
             self.class_table.setColumnCount(5)
-            self.class_table.setHeaderLabels(
-                ["Tick", "Class", "Mode", "Members", "+ Adds"]
+            _nt_ui(self.class_table, 'setHeaderLabels', 
+                [_nt_tr("Tick"), "Class", _nt_tr("Mode"), _nt_tr("Members"), _nt_tr("+ Adds")]
             )
             self.class_table.setRootIsDecorated(False)
             self.class_table.setAlternatingRowColors(True)
@@ -655,15 +689,15 @@ def start_gui(fontlab, core, QtCore, QtGui):
             glyph_layout = QtGui.QVBoxLayout(glyph_panel)
             glyph_layout.setContentsMargins(12, 12, 12, 10)
             glyph_layout.setSpacing(6)
-            self.glyph_title = QtGui.QLabel("PROPOSED GLYPHS  /  Select a class")
-            self.glyph_title.setFont(QtGui.QFont("Plus Jakarta Sans", 11, QtGui.QFont.Bold))
+            self.glyph_title = _nt_new(QtGui.QLabel, _nt_tr("PROPOSED GLYPHS  /  Select a class"))
+            self.glyph_title.setFont(theme.native_font(QtGui, ui_family, 16, True))
             self.glyph_title.setWordWrap(True)
             self.glyph_title.setStyleSheet(
                 "color:#004D40;background:transparent;border:0;font-weight:bold;"
             )
             glyph_layout.addWidget(self.glyph_title)
-            self.glyph_note = QtGui.QLabel(
-                "Tick glyphs here. Class checkbox selects all."
+            self.glyph_note = _nt_new(QtGui.QLabel, 
+                _nt_tr("Tick glyphs here. Class checkbox selects all.")
             )
             self.glyph_note.setWordWrap(True)
             self.glyph_note.setStyleSheet(
@@ -672,7 +706,7 @@ def start_gui(fontlab, core, QtCore, QtGui):
             glyph_layout.addWidget(self.glyph_note)
             self.glyph_table = QtGui.QTreeWidget()
             self.glyph_table.setColumnCount(2)
-            self.glyph_table.setHeaderLabels(["Tick", "Proposed glyph"])
+            _nt_ui(self.glyph_table, 'setHeaderLabels', [_nt_tr("Tick"), _nt_tr("Proposed glyph")])
             self.glyph_table.setRootIsDecorated(False)
             self.glyph_table.setAlternatingRowColors(True)
             self.glyph_table.setSelectionMode(QtGui.QAbstractItemView.NoSelection)
@@ -699,7 +733,7 @@ def start_gui(fontlab, core, QtCore, QtGui):
             output_layout.setContentsMargins(15, 11, 15, 12)
             output_layout.setSpacing(8)
             output_header = QtGui.QHBoxLayout()
-            output_badge = QtGui.QLabel("03")
+            output_badge = _nt_new(QtGui.QLabel, "03")
             output_badge.setAlignment(QtCore.Qt.AlignCenter)
             output_badge.setFixedSize(27, 27)
             output_badge.setStyleSheet(
@@ -707,12 +741,12 @@ def start_gui(fontlab, core, QtCore, QtGui):
                 "font-weight:bold;"
             )
             output_header.addWidget(output_badge)
-            output_title = QtGui.QLabel("Live Preview / Readback")
-            output_title.setFont(QtGui.QFont("Plus Jakarta Sans", 11, QtGui.QFont.Bold))
+            output_title = _nt_new(QtGui.QLabel, _nt_tr("Live Preview / Readback"))
+            output_title.setFont(theme.native_font(QtGui, ui_family, 16, True))
             output_title.setStyleSheet(
                 "color:#004D40;background:transparent;border:0;"
             )
-            self.live_indicator = QtGui.QLabel("WAITING")
+            self.live_indicator = _nt_new(QtGui.QLabel, _nt_tr("WAITING"))
             self.live_indicator.setStyleSheet(
                 "background:#CCEBE2;color:#004D40;border-radius:10px;"
                 "padding:6px 9px;font-size:10px;font-weight:bold;"
@@ -721,27 +755,28 @@ def start_gui(fontlab, core, QtCore, QtGui):
             output_header.addStretch()
             output_header.addWidget(self.live_indicator)
             output_layout.addLayout(output_header)
-            console_caption = QtGui.QLabel("READ-ONLY ENGINE REPORT")
+            console_caption = _nt_new(QtGui.QLabel, _nt_tr("READ-ONLY ENGINE REPORT"))
             console_caption.setStyleSheet(
                 "color:#79766E;font-size:9px;font-weight:bold;"
                 "background:transparent;border:0;"
             )
             output_layout.addWidget(console_caption)
             self.diagnostics = QtGui.QPlainTextEdit()
+            self.diagnostics.setFont(theme.native_font(QtGui, code_family, 12))
             self.diagnostics.setReadOnly(True)
             self.diagnostics.setMinimumHeight(70)
             self.diagnostics.setPlainText(
-                "Select glyphs above. Their read-only Preview will appear here automatically."
+                _nt_tr("Select glyphs above. Their read-only Preview will appear here automatically.")
             )
             output_layout.addWidget(self.diagnostics, 1)
             output_footer = QtGui.QHBoxLayout()
-            output_note = QtGui.QLabel("No font changes until guarded Apply.")
+            output_note = _nt_new(QtGui.QLabel, _nt_tr("No font changes until guarded Apply."))
             output_note.setStyleSheet(
                 "color:#79766E;font-size:10px;background:transparent;border:0;"
             )
             output_footer.addWidget(output_note)
             output_footer.addStretch()
-            self.report_button = QtGui.QPushButton("Export JSON")
+            self.report_button = _nt_new(QtGui.QPushButton, _nt_tr("Export JSON"))
             output_footer.addWidget(self.report_button)
             output_layout.addLayout(output_footer)
             bottom.addWidget(output_frame, 7)
@@ -749,15 +784,15 @@ def start_gui(fontlab, core, QtCore, QtGui):
             guard_frame = QtGui.QFrame()
             guard_frame.setObjectName("guardPanel")
             guard_frame.setStyleSheet(
-                "QFrame#guardPanel{background:#FFF8F7;border:1px solid #FFDAD6;"
-                "border-radius:22px;}"
+                _nt_color("QFrame#guardPanel{background:#FFF8F7;border:1px solid #FFDAD6;"
+                "border-radius:22px;}")
             )
             guard_frame.setMinimumHeight(244)
             guard_layout = QtGui.QVBoxLayout(guard_frame)
             guard_layout.setContentsMargins(14, 11, 14, 12)
             guard_layout.setSpacing(7)
             guard_header = QtGui.QHBoxLayout()
-            guard_badge = QtGui.QLabel("04")
+            guard_badge = _nt_new(QtGui.QLabel, "04")
             guard_badge.setAlignment(QtCore.Qt.AlignCenter)
             guard_badge.setFixedSize(27, 27)
             guard_badge.setStyleSheet(
@@ -765,14 +800,14 @@ def start_gui(fontlab, core, QtCore, QtGui):
                 "font-weight:bold;"
             )
             guard_header.addWidget(guard_badge)
-            guard_heading = QtGui.QLabel("Guarded Apply")
-            guard_heading.setFont(QtGui.QFont("Plus Jakarta Sans", 11, QtGui.QFont.Bold))
+            guard_heading = _nt_new(QtGui.QLabel, _nt_tr("Guarded Apply"))
+            guard_heading.setFont(theme.native_font(QtGui, ui_family, 16, True))
             guard_heading.setStyleSheet(
                 "color:#410002;background:transparent;border:0;"
             )
             guard_header.addWidget(guard_heading, 1)
             guard_layout.addLayout(guard_header)
-            guard_subtitle = QtGui.QLabel("FL8  /  PRE-COMMIT SAFETY GATE")
+            guard_subtitle = _nt_new(QtGui.QLabel, _nt_tr("FL8  /  PRE-COMMIT SAFETY GATE"))
             guard_subtitle.setStyleSheet(
                 "color:#BA1A1A;background:transparent;border:0;"
                 "font-size:9px;font-weight:bold;"
@@ -781,22 +816,22 @@ def start_gui(fontlab, core, QtCore, QtGui):
             notice = QtGui.QFrame()
             notice.setObjectName("guardNotice")
             notice.setStyleSheet(
-                "QFrame#guardNotice{background:#FFFFFF;border:1px solid #FFDAD6;"
-                "border-radius:13px;}"
+                _nt_color("QFrame#guardNotice{background:#FFFFFF;border:1px solid #FFDAD6;"
+                "border-radius:13px;}")
             )
             notice.setMinimumHeight(78)
             notice_layout = QtGui.QVBoxLayout(notice)
             notice_layout.setContentsMargins(10, 8, 10, 8)
             notice_layout.setSpacing(3)
-            notice_title = QtGui.QLabel("BACKUP COPY REQUIRED")
+            notice_title = _nt_new(QtGui.QLabel, _nt_tr("BACKUP COPY REQUIRED"))
             notice_title.setStyleSheet(
                 "color:#BA1A1A;font-size:9px;font-weight:bold;"
                 "background:transparent;border:0;"
             )
             notice_layout.addWidget(notice_title)
-            self.guard_hint = QtGui.QLabel(
-                "Review proposed changes. Use a saved test COPY with a separate "
-                "backup. A final confirmation is required."
+            self.guard_hint = _nt_new(QtGui.QLabel, 
+                _nt_tr("Review proposed changes. Use a saved test COPY with a separate "
+                "backup. A final confirmation is required.")
             )
             self.guard_hint.setWordWrap(True)
             self.guard_hint.setMinimumHeight(32)
@@ -808,32 +843,32 @@ def start_gui(fontlab, core, QtCore, QtGui):
             self.consent_frame = QtGui.QFrame()
             self.consent_frame.setObjectName("consentCard")
             self.consent_frame.setStyleSheet(
-                "QFrame#consentCard{background:#FFFFFF;border:1px solid #FFDAD6;"
-                "border-radius:12px;}"
+                _nt_color("QFrame#consentCard{background:#FFFFFF;border:1px solid #FFDAD6;"
+                "border-radius:12px;}")
             )
             consent_layout = QtGui.QVBoxLayout(self.consent_frame)
             consent_layout.setContentsMargins(9, 6, 9, 6)
-            self.confirm_copy = QtGui.QCheckBox(
-                "Reviewed plan + saved test COPY / backup"
+            self.confirm_copy = _nt_new(QtGui.QCheckBox, 
+                _nt_tr("Reviewed plan + saved test COPY / backup")
             )
-            self.confirm_copy.setToolTip(
-                "Confirm that your working font is a disposable COPY and "
-                "you have a separate, recoverable backup."
+            _nt_ui(self.confirm_copy, 'setToolTip', 
+                _nt_tr("Confirm that your working font is a disposable COPY and "
+                "you have a separate, recoverable backup.")
             )
             consent_layout.addWidget(self.confirm_copy)
             guard_layout.addWidget(self.consent_frame)
             guard_layout.addStretch(1)
-            self.apply_button = QtGui.QPushButton("Review & Apply to COPY...")
+            self.apply_button = _nt_new(QtGui.QPushButton, _nt_tr("Review & Apply to COPY..."))
             self.apply_button.setObjectName("apply")
             self.apply_button.setMinimumHeight(42)
             guard_layout.addWidget(self.apply_button)
             if self.major != 8:
-                guard_heading.setText("Preview only")
-                guard_subtitle.setText("NATIVE WRITER LOCKED")
-                notice_title.setText("FONT WILL REMAIN UNCHANGED")
-                self.guard_hint.setText(
-                    "Native Apply has not been verified for this FontLab version. "
-                    "You can scan, select, preview and export JSON."
+                _nt_ui(guard_heading, 'setText', _nt_tr("Preview only"))
+                _nt_ui(guard_subtitle, 'setText', _nt_tr("NATIVE WRITER LOCKED"))
+                _nt_ui(notice_title, 'setText', _nt_tr("FONT WILL REMAIN UNCHANGED"))
+                _nt_ui(self.guard_hint, 'setText', 
+                    _nt_tr("Native Apply has not been verified for this FontLab version. "
+                    "You can scan, select, preview and export JSON.")
                 )
                 self.consent_frame.setVisible(False)
                 self.apply_button.setVisible(False)
@@ -847,13 +882,13 @@ def start_gui(fontlab, core, QtCore, QtGui):
             outer.addWidget(self.work_splitter, 1)
 
             tail = QtGui.QHBoxLayout()
-            self.status = QtGui.QLabel("Ready. No automatic writes or saves.")
+            self.status = _nt_new(QtGui.QLabel, _nt_tr("Ready. No automatic writes or saves."))
             self.status.setWordWrap(True)
             self.status.setStyleSheet(
                 "color:#004D40;font-size:10px;font-weight:bold;"
             )
             tail.addWidget(self.status, 1)
-            self.close_button = QtGui.QPushButton("Close")
+            self.close_button = _nt_new(QtGui.QPushButton, _nt_tr("Close"))
             self.close_button.setMinimumWidth(84)
             tail.addWidget(self.close_button)
             outer.addLayout(tail)
@@ -901,7 +936,7 @@ def start_gui(fontlab, core, QtCore, QtGui):
                 self.apply_button.setEnabled(False)
 
         def set_status(self, message, error=False):
-            self.status.setText(message)
+            _nt_ui(self.status, 'setText', message)
             self.status.setStyleSheet("color:#C84C3D;" if error else "color:#24705B;")
 
         def toggle_workspace_focus(self):
@@ -913,22 +948,22 @@ def start_gui(fontlab, core, QtCore, QtGui):
                     self._saved_split_sizes = [550, 235]
                 self.bottom_widget.setVisible(False)
                 self.focus_active = True
-                self.focus_button.setText("Show Preview / Apply")
+                _nt_ui(self.focus_button, 'setText', _nt_tr("Show Preview / Apply"))
                 self.set_status(
-                    "Workspace expanded. Preview still updates in the background."
+                    _nt_tr("Workspace expanded. Preview still updates in the background.")
                 )
             else:
                 self.bottom_widget.setVisible(True)
                 self.work_splitter.setSizes(self._saved_split_sizes)
                 self.focus_active = False
-                self.focus_button.setText("Expand workspace")
-                self.set_status("Preview / Apply is visible again.")
+                _nt_ui(self.focus_button, 'setText', _nt_tr("Expand workspace"))
+                self.set_status(_nt_tr("Preview / Apply is visible again."))
 
         def invalidate_preview(self):
             self.preview = None
             self.apply_result = None
             self.confirm_copy.setChecked(False)
-            self.live_indicator.setText("WAITING")
+            _nt_ui(self.live_indicator, 'setText', _nt_tr("WAITING"))
             self.refresh_buttons()
 
         def selection_changed(self):
@@ -946,18 +981,18 @@ def start_gui(fontlab, core, QtCore, QtGui):
                 self.preview_selection()
             else:
                 self.diagnostics.setPlainText(
-                    "READ ONLY / %d available classes / %d memberships\n"
+                    _nt_tr("READ ONLY / %d available classes / %d memberships\n"
                     "%d conflicts, %d scan issues.\n"
                     "Nothing selected. Choose class/glyph checkboxes above; "
-                    "Live Preview will update automatically."
+                    "Live Preview will update automatically.")
                     % (len(self.snap["safe_all"]), len(self.entries),
                        len(self.snap["blocked"]), len(self.snap["issues"]))
                 )
-                self.set_status("No glyphs selected. Font unchanged.")
+                self.set_status(_nt_tr("No glyphs selected. Font unchanged."))
 
         def scan(self):
             if self.locked_after_failure:
-                self.set_status("DO NOT SAVE. Close the test font WITHOUT saving.", True)
+                self.set_status(_nt_tr("DO NOT SAVE. Close the test font WITHOUT saving."), True)
                 return
             self.snap = None
             self.applied = False
@@ -977,15 +1012,15 @@ def start_gui(fontlab, core, QtCore, QtGui):
             self.invalidate_preview()
             snap = scan_native(fontlab, core)
             self.snap = snap
-            self.font_info.setText(
+            _nt_ui(self.font_info, 'setText', 
                 "Font: " + (ntpath.basename(snap["font_path"]) or "<UNSAVED>")
-                + "  |  Master: " + snap["master"]
-                + "  |  Masters: " + str(snap["master_count"])
+                + "  \u00b7  Master: " + snap["master"]
+                + "  \u00b7  Masters: " + str(snap["master_count"])
             )
-            self.stats["glyphs"].setText(str(len(snap["available"])))
-            self.stats["classes"].setText(str(len(snap["groups"])))
-            self.stats["candidates"].setText(str(snap["candidate_count"]))
-            self.stats["available"].setText(
+            _nt_ui(self.stats["glyphs"], 'setText', str(len(snap["available"])))
+            _nt_ui(self.stats["classes"], 'setText', str(len(snap["groups"])))
+            _nt_ui(self.stats["candidates"], 'setText', str(snap["candidate_count"]))
+            _nt_ui(self.stats["available"], 'setText', 
                 str(sum(len(names) for names in snap["safe_all"].values()))
             )
             self.updating_tree = True
@@ -994,13 +1029,13 @@ def start_gui(fontlab, core, QtCore, QtGui):
                                   key=lambda name: (name.casefold(), name)):
                     names = snap["safe_all"][key]
                     members, mode = snap["groups"][key]
-                    row = QtGui.QTreeWidgetItem(self.class_table)
+                    row = _nt_new(QtGui.QTreeWidgetItem, self.class_table)
                     row.setFlags(row.flags() | QtCore.Qt.ItemIsUserCheckable)
                     row.setCheckState(0, QtCore.Qt.Unchecked)
-                    row.setText(1, key)
-                    row.setText(2, mode)
-                    row.setText(3, str(len(members)))
-                    row.setText(4, "+" + str(len(names)))
+                    _nt_ui(row, 'setText', 1, key)
+                    _nt_ui(row, 'setText', 2, mode)
+                    _nt_ui(row, 'setText', 3, str(len(members)))
+                    _nt_ui(row, 'setText', 4, "+" + str(len(names)))
                     self.parents[key] = row
                     for glyph in names:
                         self.entries.append((key, glyph))
@@ -1032,7 +1067,7 @@ def start_gui(fontlab, core, QtCore, QtGui):
             if self.major != 8:
                 message += "\nNATIVE WRITER LOCKED: FL9 / unknown version is Preview only."
             self.diagnostics.setPlainText(message)
-            self.set_status("Scan complete; font unchanged.", bool(snap["issues"] or snap["blocked"]))
+            self.set_status(_nt_tr("Scan complete; font unchanged."), bool(snap["issues"] or snap["blocked"]))
             self.filter_rows()
             self.refresh_buttons()
 
@@ -1055,32 +1090,32 @@ def start_gui(fontlab, core, QtCore, QtGui):
                 self.glyph_widgets = {}
                 key = self.active_class
                 if key is None or self.snap is None:
-                    self.glyph_title.setText("PROPOSED GLYPHS  /  Select a class")
-                    self.glyph_note.setText("Click a class row on the left to inspect its glyphs.")
+                    _nt_ui(self.glyph_title, 'setText', _nt_tr("PROPOSED GLYPHS  /  Select a class"))
+                    _nt_ui(self.glyph_note, 'setText', _nt_tr("Click a class row on the left to inspect its glyphs."))
                     return
                 names = self.snap["safe_all"][key]
                 selected_count = sum((key, name) in self.selected_glyphs for name in names)
-                self.glyph_title.setText(
-                    "CLASS %s  /  %d proposed  /  %d selected"
+                _nt_ui(self.glyph_title, 'setText', 
+                    _nt_tr("CLASS %s  /  %d proposed  /  %d selected")
                     % (key, len(names), selected_count)
                 )
-                self.glyph_note.setText(
-                    "Tick glyphs here. Class checkbox selects all."
+                _nt_ui(self.glyph_note, 'setText', 
+                    _nt_tr("Tick glyphs here. Class checkbox selects all.")
                 )
                 for glyph in names:
-                    row = QtGui.QTreeWidgetItem(self.glyph_table)
+                    row = _nt_new(QtGui.QTreeWidgetItem, self.glyph_table)
                     row.setFlags(row.flags() | QtCore.Qt.ItemIsUserCheckable)
                     state = (QtCore.Qt.Checked if (key, glyph) in self.selected_glyphs
                              else QtCore.Qt.Unchecked)
                     row.setCheckState(0, state)
-                    row.setText(1, glyph)
+                    _nt_ui(row, 'setText', 1, glyph)
                     provenance = self.snap["origin"].get(
                         glyph.split(".", 1)[0], (None, "name")
                     )[1]
                     try:
-                        row.setToolTip(
-                            1, "Detected by Unicode" if provenance == "unicode"
-                            else "Name-only candidate (Apply will be blocked)"
+                        _nt_ui(row, 'setToolTip', 
+                            1, _nt_tr("Detected by Unicode") if provenance == "unicode"
+                            else _nt_tr("Name-only candidate (Apply will be blocked)")
                         )
                     except Exception:
                         pass
@@ -1134,8 +1169,8 @@ def start_gui(fontlab, core, QtCore, QtGui):
             self.sync_class_checks()
             names = self.snap["safe_all"][self.active_class]
             chosen = sum((self.active_class, name) in self.selected_glyphs for name in names)
-            self.glyph_title.setText(
-                "CLASS %s  /  %d proposed  /  %d selected"
+            _nt_ui(self.glyph_title, 'setText', 
+                _nt_tr("CLASS %s  /  %d proposed  /  %d selected")
                 % (self.active_class, len(names), chosen)
             )
             self.selection_changed()
@@ -1175,7 +1210,7 @@ def start_gui(fontlab, core, QtCore, QtGui):
             choice = self.chosen_pairs()
             preview = selected_preview(core, self.snap, choice)
             self.preview = preview
-            self.live_indicator.setText("READY / %d GLYPHS" % preview["count"])
+            _nt_ui(self.live_indicator, 'setText', _nt_tr("READY / %d GLYPHS") % preview["count"])
             blockers = apply_blockers(core, self.snap, preview, self.major, "", "", False)
             # Remove the three user-confirmation blockers from preview diagnostics.
             blockers = [b for b in blockers if not b.startswith((
@@ -1201,15 +1236,15 @@ def start_gui(fontlab, core, QtCore, QtGui):
                 detail.append("NAME ONLY: " + ", ".join(preview["name_only"]))
             self.diagnostics.setPlainText("\n".join(detail))
             self.set_status(
-                "Preview ready / Apply blocked by safeguards." if blockers
-                else "Preview ready / review the list and confirm your saved COPY to Apply.",
+                _nt_tr("Preview ready / Apply blocked by safeguards.") if blockers
+                else _nt_tr("Preview ready / review the list and confirm your saved COPY to Apply."),
                 bool(blockers),
             )
             self.refresh_buttons()
 
         def refresh_buttons(self):
             count = len(self.chosen_pairs())
-            self.selection_label.setText("%d / %d memberships" % (count, len(self.entries)))
+            _nt_ui(self.selection_label, 'setText', _nt_tr("%d / %d memberships") % (count, len(self.entries)))
             selectable = not self.applied and not self.locked_after_failure
             self.all_button.setEnabled(bool(self.entries) and selectable)
             self.none_button.setEnabled(bool(self.entries) and selectable)
@@ -1231,7 +1266,7 @@ def start_gui(fontlab, core, QtCore, QtGui):
             data = report_data(self.snap, self.preview, self.major, self.apply_result)
             suggestion = "NghiaType_Native_V2_Report.json"
             selected = QtGui.QFileDialog.getSaveFileName(
-                self, "Export native preview/readback JSON", suggestion, "JSON (*.json)"
+                self, _nt_tr("Export native preview/readback JSON"), suggestion, "JSON (*.json)"
             )
             if isinstance(selected, (tuple, list)):
                 selected = selected[0]
@@ -1244,7 +1279,7 @@ def start_gui(fontlab, core, QtCore, QtGui):
             with open(target, "x", encoding="utf-8") as output:
                 json.dump(data, output, indent=2, ensure_ascii=True, sort_keys=True)
                 output.write("\n")
-            self.set_status("JSON exported (font unchanged by export).")
+            self.set_status(_nt_tr("JSON exported (font unchanged by export)."))
 
         def apply_selection(self):
             if self.snap is None or self.preview is None or self.applied:
@@ -1265,22 +1300,30 @@ def start_gui(fontlab, core, QtCore, QtGui):
             )
             if blockers:
                 self.diagnostics.setPlainText("APPLY BLOCKED:\n" + "\n".join(blockers))
-                self.set_status("Apply refused by backend guards.", True)
+                self.set_status(_nt_tr("Apply refused by backend guards."), True)
                 self.apply_button.setEnabled(False)
                 return
-            typed = QtGui.QInputDialog.getText(
-                self, "Confirm disposable test COPY",
-                "Font: %s\nMaster: %s\n\n"
-                "Type COPY to confirm this is a saved, disposable test font:"
-                % (filename_text, master_text),
-            )
-            if isinstance(typed, (tuple, list)):
-                if len(typed) > 1 and not bool(typed[1]):
-                    self.set_status("Apply cancelled; font unchanged.")
+            prompt = QtGui.QInputDialog(self)
+            _nt_ui(prompt, 'setWindowTitle', _nt_tr("Confirm disposable test COPY"))
+            prompt.setLabelText(
+                _nt_tr("Font: %s\nMaster: %s\n\n"
+                "Type COPY to confirm this is a saved, disposable test font:")
+                % (filename_text, master_text))
+            try:
+                prompt.setWindowFlags(qt_value(prompt, 'windowFlags') &
+                                      ~QtCore.Qt.WindowContextHelpButtonHint)
+            except Exception:
+                pass
+            try:
+                execute = getattr(prompt, 'exec_', None) or getattr(prompt, 'exec', None)
+                if not callable(execute) or execute() != QtGui.QDialog.Accepted:
+                    self.set_status(_nt_tr("Apply cancelled; font unchanged."))
                     return
-                typed = typed[0]
+                typed = qt_value(prompt, 'textValue')
+            finally:
+                prompt.deleteLater()
             if str(typed or "").strip().upper() != "COPY":
-                self.set_status("Apply cancelled: COPY confirmation was not entered.")
+                self.set_status(_nt_tr("Apply cancelled: COPY confirmation was not entered."))
                 return
             # Re-read native classes, pairs, filename and master *after* the
             # modal input. No mutations occur until this check succeeds.
@@ -1290,7 +1333,7 @@ def start_gui(fontlab, core, QtCore, QtGui):
             )
             if blockers:
                 self.diagnostics.setPlainText("APPLY BLOCKED:\n" + "\n".join(blockers))
-                self.set_status("Live state changed; no writes made.", True)
+                self.set_status(_nt_tr("Live state changed; no writes made."), True)
                 self.apply_button.setEnabled(False)
                 return
             warning = (
@@ -1304,12 +1347,12 @@ def start_gui(fontlab, core, QtCore, QtGui):
                                len(self.preview["selected"]), self.preview["count"])
             )
             answer = QtGui.QMessageBox.question(
-                self, "Confirm guarded native Apply", warning,
+                self, _nt_tr("Confirm guarded native Apply"), warning,
                 QtGui.QMessageBox.Yes | QtGui.QMessageBox.No,
                 QtGui.QMessageBox.No,
             )
             if answer != QtGui.QMessageBox.Yes:
-                self.set_status("Apply cancelled; font unchanged.")
+                self.set_status(_nt_tr("Apply cancelled; font unchanged."))
                 return
             # A modal dialog can change the active font. Recheck AFTER consent.
             live, blockers = fresh_preflight(
@@ -1318,7 +1361,7 @@ def start_gui(fontlab, core, QtCore, QtGui):
             )
             if blockers:
                 self.diagnostics.setPlainText("RECHECK BLOCKED:\n" + "\n".join(blockers))
-                self.set_status("Live state changed; no writes made.", True)
+                self.set_status(_nt_tr("Live state changed; no writes made."), True)
                 self.apply_button.setEnabled(False)
                 return
             self.apply_button.setEnabled(False)
@@ -1358,7 +1401,7 @@ def start_gui(fontlab, core, QtCore, QtGui):
                 self.diagnostics.setPlainText(
                     "\n".join(summary)
                 )
-                self.set_status("Native Apply readback PASS; NOT SAVED.")
+                self.set_status(_nt_tr("Native Apply readback PASS; NOT SAVED."))
             else:
                 self.locked_after_failure = True
                 self.diagnostics.setPlainText(
@@ -1366,7 +1409,7 @@ def start_gui(fontlab, core, QtCore, QtGui):
                     "DO NOT SAVE. CLOSE TEST COPY WITHOUT SAVING.\n"
                     + self.apply_result.get("error", "Unknown readback error")
                 )
-                self.set_status("DO NOT SAVE. Close test COPY WITHOUT saving.", True)
+                self.set_status(_nt_tr("DO NOT SAVE. Close test COPY WITHOUT saving."), True)
             self.refresh_buttons()
 
         def closeEvent(self, event):
@@ -1406,7 +1449,7 @@ def main():
         path = native_core_path_hint()
         if not path:
             selected = QtGui.QFileDialog.getOpenFileName(
-                None, "Select NghiaType Native Core V2 Alpha.1.4.1",
+                None, _nt_tr("Select NghiaType Native Core V2 Alpha.1.4.1"),
                 "", "Python scripts (*.py)",
             )
             if isinstance(selected, (tuple, list)):

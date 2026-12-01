@@ -87,7 +87,21 @@ NAME_SHAPES = {
     "u": {"", "horn"},
     "y": {""},
 }
-BASES = "AEIOUYaeiouyDd"
+BASES = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+# Shared read-only Latin data, loaded by path for FontLab's PythonQt macro host.
+import importlib.util as _latin_import
+import os as _latin_os
+_latin_spec = _latin_import.spec_from_file_location('_nghiatype_latin', _latin_os.path.join(_latin_os.path.dirname(_latin_os.path.dirname(_latin_os.path.abspath(__file__))), 'GlyphLatin.py'))
+latin = _latin_import.module_from_spec(_latin_spec)
+_latin_spec.loader.exec_module(latin)
+# Keep separate families for AE, Oslash and Ezh; accept their actual aliases.
+_EXTRA_BASES = {n: c for c, names in latin.EXTRA_BASE_NAMES.items() for n in names}
+BASES = tuple(BASES) + tuple(_EXTRA_BASES)
+
+def kerning_base(value):
+    return _EXTRA_BASES.get(value, value)
+
+
 
 
 def sha256_text(value):
@@ -96,7 +110,7 @@ def sha256_text(value):
 
 def unicode_to_base():
     """Vietnamese precomposed codepoints, mapped to their base Latin letters."""
-    result = {0x0110: "D", 0x0111: "d"}
+    result = {cp: r[0] for cp,r in latin.RECORDS.items()}
     for lowercase, shapes in SHAPES.items():
         for base in (lowercase, lowercase.upper()):
             for shape in shapes:
@@ -120,6 +134,9 @@ def base_from_name(name):
     encoded_name = UNICODE_NAME_RE.fullmatch(name)
     if encoded_name:
         return unicode_to_base().get(int(encoded_name.group(1), 16))
+    cp = latin.codepoint(name)
+    if cp in latin.RECORDS:
+        return latin.RECORDS[cp][0]
     match = VIET_NAME_RE.fullmatch(name)
     if not match:
         return None
@@ -243,9 +260,9 @@ def class_anchors(members):
     for member in members:
         for base in BASES:
             if member == base:
-                anchors.add((base, ""))
+                anchors.add((kerning_base(base), ""))
             elif member.startswith(base + "."):
-                anchors.add((base, member[len(base):]))
+                anchors.add((kerning_base(base), member[len(base):]))
     return anchors
 
 
