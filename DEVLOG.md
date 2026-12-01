@@ -1,4 +1,49 @@
-# 01 December 2026 — NghiaType Plugin 2.1.0
+# NghiaType Plugin — Development Log / Nhật ký phát triển
+
+This document preserves the historical development record, from Vietnamese Kerning Assistant through the current modular plugin. Earlier alpha and beta notes describe their own snapshots, not necessarily the behavior of the current release.
+
+Tài liệu giữ nguyên lịch sử phát triển từ Vietnamese Kerning Assistant đến plugin đa module hiện tại. Các ghi chú Alpha/Beta phản ánh từng giai đoạn, không nhất thiết là hành vi của bản hiện hành.
+
+## 01 December 2026 — NghiaType Plugin 2.1.0
+
+**Milestone: stable release package, based on Beta 35. / Cột mốc: bản phát hành chính thức dựa trên Beta 35.**
+
+### Release summary / Tổng quan
+
+- Consolidate the existing production workspaces — Kern Sync, Accent Composer, Feature Desk, Language Coverage, Metrics & Anchors, Font Audit, and Reports & Logs — with the new Variable Check workspace. / Tập hợp các module sản xuất font hiện có cùng Variable Check.
+- Retain the existing modular source structure, shared UI components, EN/VI localization, themes and font write engines. / Giữ cấu trúc module, giao diện dùng chung, bản dịch, theme và engine ghi font.
+- Promote the Macro label and public version to `2.1.0`. / Chuyển nhãn Macro và phiên bản thành `2.1.0`.
+
+### Variable Check
+
+- Eight source audit modes: Master, Component, Interpolation, Curve Smoothness, Anchor, Metrics, Kerning, and Axis & Instance. / Tám chế độ kiểm tra source.
+- Stored-layer and native compatibility evidence, grouped findings, master and glyph filters, and All / Review / Info views. / Dữ liệu kiểm tra layer, nhóm kết quả, bộ lọc master/glyph và các nhóm trạng thái.
+- Cooperative GUI-thread scanning, progress reporting and cancellation; complete report data remains available when displayed results are capped. / Quét theo đợt trên luồng GUI, hiển thị tiến trình và hỗ trợ hủy; báo cáo giữ dữ liệu đầy đủ.
+- Axes Profile: 1D Tracks, interactive 2D Map, stored master and named-instance selection, custom coordinates and live glyph previews. / Thanh trục 1D, bản đồ 2D, lựa chọn master/instance, tọa độ tùy chỉnh và xem trước glyph.
+- Unicode/glyph-name input, shared em scale and baseline, experimental composite interpolation fallback. / Nhập Unicode hoặc tên glyph, tỷ lệ và baseline nhất quán, nội suy composite thử nghiệm.
+
+### UI and reliability / Giao diện và độ ổn định
+
+- Shared two-row selector headers, common All/Clear actions, unified slider styling and reduced preview clutter. / Đồng bộ header hai hàng, nút chọn, slider và tinh giản preview.
+- Treat missing or blank OpenType `kern` data as an expected not-compared state instead of leaving stale synchronization results. / Xử lý trường hợp chưa có feature kern mà không giữ kết quả đối chiếu cũ.
+- Restore the Accent Composer selector width binding after the Beta 29 startup regression; remove the legacy Native header post-install override in Beta 35. / Khắc phục lỗi khởi động do biến chiều rộng và đoạn ghi đè header Native.
+
+### Packaging and distribution / Đóng gói và phân phối
+
+- GitHub repository target: `nghiatype/NghiaType_Plugin`; stable tag: `v2.1.0`; release asset: `NghiaTypePlugin-2.1.0.zip`. / Tên repo, tag và file phát hành.
+- The stable-only update checker treats the final `2.1.0` version as newer than `2.1.0-beta.35`; it reports updates and opens release pages, without downloading or installing files. / Updater nhận bản chính thức mới hơn Beta 35, không tự cài.
+- Retain `NghiaType.enc` (1,279 unique glyph names), the 26-line optional Latin Correction and its diff, plus third-party Google data notices. / Giữ encoding, recipe bổ sung và thông báo nguồn dữ liệu.
+- Exclude the full local FontLab-derived `alias.dat` and Python caches from public packaging. / Không phát hành toàn bộ alias gốc và cache Python.
+
+### Verification and known limits / Kiểm chứng và giới hạn
+
+- Original stable package: 224 offline unit tests passed; 70 Python files passed syntax validation, according to the release packaging record. / Bản đóng gói chính thức đã qua 224 unit test offline và kiểm tra cú pháp 70 file Python theo hồ sơ đóng gói.
+- FontLab 8 on Windows remains the primary environment; FontLab 9 Native kerning writes are locked when the required API is absent. / FontLab 8 là môi trường chính; khóa ghi kerning Native trên FL9 khi thiếu API.
+- Source audit findings are advisory, and composite interpolation remains experimental. / Kết quả audit cần được xem xét; nội suy composite vẫn thử nghiệm.
+- Offline checks do not substitute for real FontLab runtime testing; native recipe behavior with a stock alias configuration and final DPI-specific rendering remain unverified independently. / Chưa xác minh độc lập toàn bộ hành vi recipe với alias mặc định và giao diện trên các DPI thực tế.
+- Font Save/Compile remains manual. No runtime engine or UI changes are introduced by this documentation revision. / Người dùng chủ động Save/Compile; lần cập nhật tài liệu không đổi engine hoặc UI.
+
+### Original release packaging note / Ghi chú đóng gói ban đầu
 
 Official release package based on Beta 35. The runtime UI, font engines, localization, themes and repertoire data are unchanged. Promote the public version and Macro label to `2.1.0`; retain the exact existing stable-release endpoint (`nghiatype/NghiaType_Plugin`) so installed previews can discover the release. Public packaging omits the full local FontLab-derived `Resources/Recipes/alias.dat` and Python caches, while retaining the encoding and optional Latin Correction. Refresh the public README and resource installation notes. Offline verification only; live FontLab and GitHub publication are not performed by the packaging process.
 
@@ -1049,3 +1094,4 @@ Replace the shared nested fixed-height selector header with one grid layout, usi
 - Remove the legacy KerningUI post-install override that forced 84px headers, replaced the card palette and restyled the selection buttons after shared component construction. Preserve the shared 36px controls, 8px row gap, and header divider.
 - Both Native panes use the same measured header height (at least 102px) and matching card/body surfaces. Scrollable tables yield space rather than clipping controls.
 - Regression test executes the post-construction installer with mocked widgets and checks that it does not override the selector. No engine, locale, or other workspace changes. Actual FontLab/Windows rendering remains unverified.
+
