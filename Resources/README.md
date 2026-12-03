@@ -1,4 +1,4 @@
-# NghiaType FontLab Resources — 2.1.4
+# NghiaType FontLab Resources — 2.1.5
 
 Standalone resources for Latin and Vietnamese type design. No scripts or plugin required.
 
@@ -16,7 +16,7 @@ Standalone resources for Latin and Vietnamese type design. No scripts or plugin 
 
 The public archive does not include the full FontLab-derived `alias.dat`. Keep your existing FontLab alias file; the plugin does not install or replace it. The optional 26-line Latin Correction is supplied separately below. Native FontLab recipe availability may vary with your local alias configuration.
 
-The encoding lists both joined and underscore-separated spellings for 16 unencoded Vietnamese stacked mark designs (32 names including `.case` variants). The plugin accepts either spelling, creates joined names for new missing marks, and quotes underscore-containing component names in direct recipes. Stacked Marks coverage requires only one spelling per design. Existing glyphs are not renamed. For native alias recipes, use joined names with the corresponding local glyphs (e.g. `A+brevecombacutecomb.case`). The designer confirmed a native joined-name recipe and a plugin underscore-name recipe in FontLab 8; this does not establish compatibility for every recipe or FontLab version.
+The encoding lists both joined and underscore-separated spellings for 16 unencoded Vietnamese stacked mark designs (32 names including `.case` variants). The plugin accepts either spelling and quotes underscore-containing component names in direct recipes. In Language Coverage → Stacked Marks, Either name counts one spelling per design and defaults to joined names for new missing marks. Without _ and With _ display and create the exact selected spelling, including `.case` variants. Copy glyph names follows the resolved target. Existing glyphs are not renamed. For native alias recipes, use joined names with the corresponding local glyphs (e.g. `A+brevecombacutecomb.case`). The designer confirmed a native joined-name recipe and a plugin underscore-name recipe in FontLab 8; this does not establish compatibility for every recipe or FontLab version.
 
 
 If you already installed the tested NghiaType Alias Latin Correction, no alias changes are necessary. Keep Vietnamese Pilot 4 Legacy and existing designer recipes intact.

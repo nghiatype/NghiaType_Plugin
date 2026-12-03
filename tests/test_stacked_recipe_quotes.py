@@ -114,3 +114,25 @@ class StackQuotes(TestCase):
         ly.buildAuto=build
         self.assertTrue(N._try_build(None,p,'Acircumflexgrave',0x1EA6,'Regular',ly,E.value,E))
         self.assertEqual(ly.recipe,'A+'+n)
+
+    def test_exact_stacked_naming_views(self):
+        self.assertEqual(R.stacked_points('either'),R.STACKED_NAMES)
+        self.assertEqual(R.stacked_points('joined'),R.STACKED_NAMES)
+        self.assertEqual(R.stacked_points('underscore'),set(R.STACKED_ALIASES.values()))
+        for joined, underscored in R.STACKED_ALIASES.items():
+            for actual, other in ((joined,underscored),(underscored,joined)):
+                inv={actual:[(actual,'Present')]}
+                self.assertEqual(R.entry(joined,inv),(actual,'Present'))
+                self.assertEqual(R.entry(actual,inv,exact=True),(actual,'Present'))
+                self.assertEqual(R.entry(other,inv,exact=True),(other,'Missing'))
+                self.assertEqual(R.entry(other,{**inv,other:[(other,'Empty')]},exact=True),(other,'Empty'))
+                self.assertEqual(N.STACKED_RECIPES[actual],N.STACKED_RECIPES[other])
+
+    def test_stacked_selection_and_build_use_exact_visible_name(self):
+        ui=(ROOT/'repertoire/RepertoireUI.py').read_text()
+        self.assertIn("points=data.stacked_points(state['stacked_mode'])",ui)
+        self.assertIn('data.entry(cp,inv,exact=exact)',ui)
+        self.assertIn("rows=[(entry(cp,state['inventory'])[0]",ui)
+        self.assertIn("' '.join(entry(cp,state['inventory'])[0] for cp in points)",ui)
+        self.assertIn("state['coverage_picks'].difference_update(data.STACKED_INVENTORY_NAMES)",ui)
+        self.assertIn('statuses=[data.entry(cp,inv)[1] for cp in points]',ui)

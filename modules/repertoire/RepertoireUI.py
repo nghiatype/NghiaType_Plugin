@@ -57,7 +57,7 @@ def sample_lines(parts, limit, ellipsis):
 def create_tab(host, fontlab, QtCore, QtGui):
     Q=QtGui; T=QtCore.Qt; C=host.theme_colors; R=host.components.read_value
     page=Q.QWidget(); outer=Q.QVBoxLayout(page); outer.setContentsMargins(0,0,0,0); outer.setSpacing(0)
-    state={'inventory':None,'master':'','selected':set(),'lang':'VI','coverage_picks':set(),'paths':{},'outline_errors':{},'reference_paths':{},'card_geometry':{},'font':None,'entries':{},'language_stats':{},'sample_key':None}
+    state={'inventory':None,'master':'','selected':set(),'lang':'VI','coverage_picks':set(),'paths':{},'outline_errors':{},'reference_paths':{},'card_geometry':{},'font':None,'entries':{},'language_stats':{},'sample_key':None,'stacked_mode':'either'}
     q=R
     def outline(name):
         if name in state['paths']: return state['paths'][name]
@@ -261,12 +261,14 @@ def create_tab(host, fontlab, QtCore, QtGui):
         return result
     def entry(cp,inv):
         cache=state['entries']
-        if cp not in cache: cache[cp]=data.entry(cp,inv)
-        return cache[cp]
+        exact=isinstance(cp,str) and state['stacked_mode']!='either'
+        key=(cp,exact)
+        if key not in cache: cache[key]=data.entry(cp,inv,exact=exact)
+        return cache[key]
     def language_stats(code,points,inv):
         cache=state['language_stats']
         if code not in cache:
-            statuses=[entry(cp,inv)[1] for cp in points]
+            statuses=[data.entry(cp,inv)[1] for cp in points]
             cache[code]=(statuses.count('Present'),statuses.count('Missing'),statuses.count('Unknown'))
         return cache[code]
     def draw_sample(v,text,inv):
@@ -404,7 +406,7 @@ def create_tab(host, fontlab, QtCore, QtGui):
             verify_context()
             _,script,_=data.COVERAGE_PROFILES[state['lang']]
             hint=native_build.flag_hint(state['lang'],script)
-            rows=[(data.entry(cp,state['inventory'])[0],None if isinstance(cp,str) else cp) for cp in coverage_order(points)]
+            rows=[(entry(cp,state['inventory'])[0],None if isinstance(cp,str) else cp) for cp in coverage_order(points)]
             result=native_build.build_glyphs(rows,verify_context,data.encoding,R,data.glyph_engine,hint,
                                              auto=bool(R(auto_build,'isChecked',True)))
             try: host.refresh_context()
@@ -495,6 +497,22 @@ def create_tab(host, fontlab, QtCore, QtGui):
     viewmode={'missing':True}; filterrow=Q.QHBoxLayout(); headrow.addLayout(filterrow)
     def change_filter(flag): viewmode['missing']=flag; show_language()
     missing_btn=btn(_nt_tr('Missing'),lambda *a:change_filter(True)); all_btn=btn(_nt_tr('Show all'),lambda *a:change_filter(False)); filterrow.addWidget(missing_btn); filterrow.addWidget(all_btn)
+    # Default coverage accepts either spelling; exact views allow optional
+    # creation of the other spelling even when the logical design is present.
+    stack_controls=Q.QFrame(); stack_controls.setObjectName('stackedNamingSegment')
+    stack_layout=Q.QHBoxLayout(stack_controls); stack_buttons=[]
+    def change_stacked_mode(mode):
+        if mode!=state['stacked_mode']:
+            state['stacked_mode']=mode
+            state['coverage_picks'].difference_update(data.STACKED_INVENTORY_NAMES)
+        show_language()
+    stack_modes=('either','joined','underscore')
+    for idx,(mode,caption) in enumerate(zip(stack_modes,('Either name','Without _','With _'))):
+        b=btn(_nt_tr(caption),lambda *a,m=mode:change_stacked_mode(m)); b.setCheckable(True)
+        b.setObjectName('stackedNaming%d'%idx); stack_layout.addWidget(b); stack_buttons.append(b)
+    host.components.segment(stack_controls,stack_layout,stack_buttons,Q,host.theme,host.ui_font_family)
+    _nt_ui(stack_controls,'setToolTip',_nt_tr('Either name counts both spellings toward coverage. Choose an exact naming style to build that spelling.'))
+    wl.addWidget(stack_controls,0,T.AlignLeft); stack_controls.hide()
     grid,glyph_scroll=scroll_grid(wl,4); selected={}; visible_missing=set()
     footframe=Q.QFrame(); footframe.setObjectName('coverageFooter'); footframe.setStyleSheet('QFrame#coverageFooter{background:%s;border:0;border-top:1px solid %s;border-bottom-left-radius:13px;border-bottom-right-radius:13px;border-top-left-radius:0;border-top-right-radius:0;}'%(C['surfaceContainerLow'],C['outlineVariant'])); footer=Q.QHBoxLayout(footframe); footer.setContentsMargins(12,8,12,8); rl.addWidget(footframe); auto_build=_nt_new(Q.QCheckBox, 'AutoLayer'); auto_build.setChecked(True); _nt_ui(auto_build, 'setToolTip', _nt_tr('Build using AutoLayer. Newly built nonspacing marks turn off AutoLayer after verification.')); footer.addWidget(auto_build); footer.addStretch(1)
     def count(*a):
@@ -502,7 +520,7 @@ def create_tab(host, fontlab, QtCore, QtGui):
     def copy_glyphs(*a):
         points=coverage_order(state['coverage_picks'] & visible_missing)
         named=state['lang']==data.STACKED_PROFILE
-        _nt_ui(Q.QApplication.clipboard(), 'setText', ' '.join(points) if named else ''.join(chr(cp) for cp in points)); _nt_ui(notice, 'setText', _nt_tr('Copied %d %s.')%(len(points),'glyph names' if named else 'characters')); notice.show()
+        _nt_ui(Q.QApplication.clipboard(), 'setText', ' '.join(entry(cp,state['inventory'])[0] for cp in points) if named else ''.join(chr(cp) for cp in points)); _nt_ui(notice, 'setText', _nt_tr('Copied %d %s.')%(len(points),'glyph names' if named else 'characters')); notice.show()
     def toggle(cp, flag):
         if flag: state['coverage_picks'].add(cp)
         else: state['coverage_picks'].discard(cp)
@@ -540,13 +558,22 @@ def create_tab(host, fontlab, QtCore, QtGui):
         item=langs.currentItem()
         if item is not None: state['lang']=str(item.data(T.UserRole))
         code=state['lang']; name,script,points=data.COVERAGE_PROFILES[code]; _nt_ui(title, 'setText', name if code in data.MARK_PROFILES else display_language_name(name,script)+' ('+script+')'); inv=state['inventory']; selected.clear(); visible_missing.clear(); clear_grid(grid)
+        stacked=code==data.STACKED_PROFILE
+        stack_controls.setVisible(stacked)
+        for mode,b in zip(stack_modes,stack_buttons): b.setChecked(mode==state['stacked_mode'])
+        if stacked: points=data.stacked_points(state['stacked_mode'])
+        display_key=(code,state['stacked_mode']) if stacked else code
         _nt_ui(copy, 'setText', _nt_tr('Copy glyph names') if code==data.STACKED_PROFILE else _nt_tr('Copy characters'))
         _nt_ui(mark_note, 'setText', _nt_tr('Before building: place t on brevecomb and circumflexcomb, and _t on tone marks (or use matching custom anchors) in every master. New marks keep components and turn off AutoLayer after a successful build.') if code==data.STACKED_PROFILE else _nt_tr('New nonspacing marks keep their artwork and turn off AutoLayer after a successful zero-width build.'))
         if code == 'VI':
             _nt_ui(mark_note, 'setText', _nt_tr('Prepare Ohorn/ohorn and Uhorn/uhorn with artwork and anchors in each target master before adding tone marks to them. Then Scan again.'))
         mark_notice.setVisible(code in data.MARK_PROFILES or code == 'VI')
         if inv is None: state['sample_key']=None; detail_state.update(summary='Scan font to check coverage.',scanned=False); R(sample,'scene').clear(); _nt_ui(missing_btn, 'setText', _nt_tr('Missing')); _nt_ui(all_btn, 'setText', _nt_tr('Show all')); count(); return
-        good,_,unknown=language_stats(code,points,inv); remaining=len(points)-good
+        if stacked:
+            statuses=[entry(cp,inv)[1] for cp in points]
+            good,unknown=statuses.count('Present'),statuses.count('Unknown')
+        else: good,_,unknown=language_stats(code,points,inv)
+        remaining=len(points)-good
         detail_state.update(summary='%d of %d glyphs ready%s'%(good,len(points),(' \u00b7 %d unknown'%unknown) if unknown else ''),scanned=True)
         text=data.SAMPLES.get(code)
         if text is None and code not in data.MARK_PROFILES:
@@ -557,12 +584,12 @@ def create_tab(host, fontlab, QtCore, QtGui):
             chosen=(common[:max(0,24-len(extra[:16]))]+extra[:16]) if script=='Latin' else letters[:24]
             text=' '.join(chosen)
         text='Tr\u01b0\u1eddng \u1edf qu\u00ean s\u1ea1ch v\u00e0 \u0111\u1eb9p l\u1eafm\ndo b\u1ed1 x\u00e2y k\u0129' if code=='VI' else text
-        if state.get('sample_key')!=code:
+        if state.get('sample_key')!=display_key:
             if code in data.MARK_PROFILES: safe_preview(sample,draw_mark_sample,points,inv)
             else: safe_preview(sample,draw_sample,text,inv)
-            state['sample_key']=code
+            state['sample_key']=display_key
         _nt_ui(missing_btn, 'setText', _nt_tr('Missing (%d)')%remaining); _nt_ui(all_btn, 'setText', _nt_tr('Show all (%d)')%len(points)); host.components.button_style(missing_btn,C,viewmode['missing']); host.components.button_style(all_btn,C,not viewmode['missing'])
-        all_rows=[(cp,*entry(cp,inv)) for cp in coverage_order(points)]; visible_missing.update(cp for cp,_,st in all_rows if st in ('Missing','Empty')); rows=[r for r in all_rows if not viewmode['missing'] or r[2]!='Present']; geometry=card_geometry(code,all_rows) if rows else None
+        all_rows=[(cp,*entry(cp,inv)) for cp in coverage_order(points)]; visible_missing.update(cp for cp,_,st in all_rows if st in ('Missing','Empty')); rows=[r for r in all_rows if not viewmode['missing'] or r[2]!='Present']; geometry=card_geometry(display_key,all_rows) if rows else None
         if not rows:
             empty=Q.QWidget(); el=Q.QVBoxLayout(empty); el.setContentsMargins(12,40,12,40); icon=label('',20); host.components.label_icon(icon,QtCore,Q,host.system_icon_font_family,'\uE8FB',C['success'],24,'\u2713'); icon.setAlignment(T.AlignCenter); el.addWidget(icon); msg=label(name+' coverage complete',18,True,C['success']); msg.setAlignment(T.AlignCenter); msg.setWordWrap(True); el.addWidget(msg); msg=label(_nt_tr('All %d %s are populated in this master.')%(len(points),'glyphs' if code==data.STACKED_PROFILE else 'required characters'),13); msg.setWordWrap(True); msg.setAlignment(T.AlignCenter); el.addWidget(msg); grid.addWidget(empty,0,0,1,4)
         for i,(cp,gname,st) in enumerate(rows):
@@ -649,7 +676,7 @@ def create_tab(host, fontlab, QtCore, QtGui):
             langs.blockSignals(False); langs.setUpdatesEnabled(True)
         if chosen is not None:
             show_language(); schedule_visible()
-        else: state['sample_key']=None; _nt_ui(title, 'setText', _nt_tr('No matching mark sets') if group_name==data.MARK_LABEL else _nt_tr('No matching languages')); detail_state.update(summary='',scanned=False); R(sample,'scene').clear(); selected.clear(); visible_missing.clear(); clear_grid(grid); count()
+        else: stack_controls.hide(); state['sample_key']=None; _nt_ui(title, 'setText', _nt_tr('No matching mark sets') if group_name==data.MARK_LABEL else _nt_tr('No matching languages')); detail_state.update(summary='',scanned=False); R(sample,'scene').clear(); selected.clear(); visible_missing.clear(); clear_grid(grid); count()
     def on_language_changed(*a):
         show_language(); schedule_visible()
     search_timer=QtCore.QTimer(page); search_timer.setSingleShot(True); search_timer.timeout.connect(refresh)

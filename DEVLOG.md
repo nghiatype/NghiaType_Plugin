@@ -4,6 +4,28 @@ This document preserves the historical development record, from Vietnamese Kerni
 
 Tài liệu giữ nguyên lịch sử phát triển từ Vietnamese Kerning Assistant đến plugin đa module hiện tại. Các ghi chú Alpha/Beta phản ánh từng giai đoạn, không nhất thiết là hành vi của bản hiện hành.
 
+## 03 December 2026 — NghiaType Plugin 2.1.5
+
+**Patch release — Stacked Marks naming selection. / Bản cập nhật — chọn kiểu tên dấu kép.**
+
+### English
+
+- Language Coverage → Stacked Marks offers Either name, Without _ and With _ views. Either name counts either spelling toward coverage and defaults to joined names for missing designs. The exact-name views allow creating the selected spelling independently, including `.case` variants. Copy glyph names follows the resolved target.
+- Keep the existing encoding, zero-width handling, direct recipe quoting, artwork protection and independent anchor copy fix from 2.1.4. No new single-mark `.case` group, no automatic renaming or saving. The full local alias.dat is not distributed.
+- Designer confirmed the Stacked Naming Test in FontLab. Release promotion changes only version metadata and documentation. Offline: 281 unit tests passed; 73 Python source files compiled. No independent FontLab runtime test of the repackaged release.
+- Release tag: `v2.1.5`; asset: `NghiaTypePlugin-2.1.5.7z`.
+
+### Tiếng Việt
+
+- Language Coverage → Stacked Marks có ba chế độ Either name, Without _ và With _. Either name tính một trong hai kiểu tên vào độ phủ, mặc định tạo tên viết liền khi thiếu. Hai chế độ tên cụ thể cho phép tạo riêng kiểu tên đã chọn, kể cả `.case`. Copy glyph names lấy đúng tên đích.
+- Giữ nguyên encoding, xử lý width bằng 0, nháy đơn trong recipe trực tiếp, bảo vệ artwork và bản sửa Copy Anchor độc lập của 2.1.4. Không thêm nhóm dấu đơn `.case`, không tự đổi tên hoặc lưu font. Không phân phối alias.dat cá nhân.
+- Designer xác nhận bản Stacked Naming Test hoạt động trong FontLab. Lượt đóng gói chỉ cập nhật metadata phiên bản và tài liệu. Offline: 281 unit test đạt; 73 file Python hợp lệ. Chưa kiểm chứng runtime độc lập đối với gói phát hành.
+- Tag phát hành: `v2.1.5`; gói tải: `NghiaTypePlugin-2.1.5.7z`.
+
+## 03 December 2026 — Stacked Marks naming selector (local test, 2.1.4)
+
+- Restore explicit creation of underscore-separated stacked mark names in Language Coverage. The Either name view retains the existing 16-design coverage logic; Without _ and With _ show exact names and allow building the missing spelling independently. The sidebar continues to count either spelling as one design. Copy glyph names uses the resolved build target. Preserve both naming conventions, zero-width checks, existing artwork, and the tested anchor fix. FontLab UI/build verification pending.
+
 ## 03 December 2026 — NghiaType Plugin 2.1.4
 
 **Patch release — Independent anchor copies. / Bản sửa lỗi — sao chép anchor độc lập.**

@@ -1,4 +1,8 @@
 {
+  "Either name counts both spellings toward coverage. Choose an exact naming style to build that spelling.": "Either name counts both spellings toward coverage. Choose an exact naming style to build that spelling.",
+  "With _": "With _",
+  "Without _": "Without _",
+  "Either name": "Either name",
   "%d axes · %d masters · %d instances · %d to review": "%d axes · %d masters · %d instances · %d to review",
   "%d glyphs sampled · %d tangent joins · %d findings": "%d glyphs sampled · %d tangent joins · %d findings",
   "Anchor Audit": "Anchor Audit",

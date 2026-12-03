@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-#FLM: NghiaType Plugin 2.1.4
+#FLM: NghiaType Plugin 2.1.5
 """NghiaType Tools V3: consolidated Native and OpenType kerning workflow.
 
 PythonQt / FontLab 8 (FL9 support remains experimental).
@@ -47,7 +47,7 @@ import traceback
 import unicodedata
 
 
-PUBLIC_VERSION = "2.1.4"
+PUBLIC_VERSION = "2.1.5"
 RELEASE_DATE = "03.12.2026"
 SHELL_VERSION = PUBLIC_VERSION
 NATIVE_GUI_FILENAME = "NativeUI.py"

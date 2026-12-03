@@ -1,6 +1,6 @@
 # NghiaType Plugin
 
-![Version](https://img.shields.io/badge/version-2.1.4-49632C) ![FontLab](https://img.shields.io/badge/FontLab-8%20%7C%209%20experimental-555555) ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Vietnamese-555555)
+![Version](https://img.shields.io/badge/version-2.1.5-49632C) ![FontLab](https://img.shields.io/badge/FontLab-8%20%7C%209%20experimental-555555) ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Vietnamese-555555)
 
 [English](#english) · [Tiếng Việt](#tiếng-việt) · [Download](https://github.com/nghiatype/NghiaType_Plugin/releases/latest) · [DEVLOG](DEVLOG.md)
 
@@ -10,7 +10,7 @@
 
 NghiaType started as the Vietnamese Kerning Assistant and grew into a toolkit for Latin and Vietnamese type design. It brings glyph creation, kerning, OpenType editing, language coverage and font quality checks into one workspace, while using FontLab's native workflows wherever possible.
 
-Version **2.1.4** · Released December 3, 2026 · English and Vietnamese UI
+Version **2.1.5** · Released December 3, 2026 · English and Vietnamese UI
 
 ### Workspaces
 
@@ -29,7 +29,7 @@ Version **2.1.4** · Released December 3, 2026 · English and Vietnamese UI
 
 #### 1. Download and extract
 
-Download `NghiaTypePlugin-2.1.4.7z` from [GitHub Releases](https://github.com/nghiatype/NghiaType_Plugin/releases/latest) and extract the entire folder with 7-Zip. Do not move `NghiaType.py` away from its companion folders.
+Download `NghiaTypePlugin-2.1.5.7z` from [GitHub Releases](https://github.com/nghiatype/NghiaType_Plugin/releases/latest) and extract the entire folder with 7-Zip. Do not move `NghiaType.py` away from its companion folders.
 
 #### 2. Install the NghiaType encoding in FontLab 8
 
@@ -68,7 +68,7 @@ NghiaType runs inside FontLab's PythonQt environment, not as a standalone Python
 
 The public release does not contain the full FontLab-derived `alias.dat`. Keep your existing alias file. If you need the optional corrections, back up your alias file and follow [Resources/README.md](Resources/README.md). Do not replace the full alias file with Latin Correction.dat.
 
-Accent Composer includes its own recipe logic, including Vietnamese stacked marks and `.case` variants. Both joined and underscore-separated stacked mark names are supported; the encoding lists both, and Stacked Marks coverage requires only one spelling per design. New missing stacked marks use joined names for native alias compatibility. The plugin quotes underscore-containing component names in direct recipes. Native glyph-building results may still vary with the local FontLab recipe configuration.
+Accent Composer includes its own recipe logic, including Vietnamese stacked marks and `.case` variants. Both joined and underscore-separated stacked mark names are supported; the encoding lists both, and Stacked Marks coverage requires only one spelling per design. In Language Coverage → Stacked Marks, **Either name** counts either spelling and defaults to joined names for missing marks. Select **Without _** or **With _** to display and create that exact spelling, including `.case` variants. Copy glyph names follows the selected naming style. The plugin quotes underscore-containing component names in direct recipes. Native glyph-building results may still vary with the local FontLab recipe configuration.
 
 ### Variable Check
 
@@ -117,7 +117,7 @@ When reporting an issue, include your FontLab version, operating system, workspa
 
 NghiaType khởi đầu là công cụ hỗ trợ kerning tiếng Việt, sau đó phát triển thành bộ công cụ dành cho thiết kế chữ Latin và tiếng Việt. Plugin tập hợp các công việc tạo glyph, kerning, chỉnh sửa OpenType, kiểm tra độ phủ ngôn ngữ và chất lượng font trong một giao diện thống nhất, tận dụng các chức năng native của FontLab.
 
-Phiên bản **2.1.4** · Phát hành ngày 03/12/2026 · Giao diện tiếng Anh và tiếng Việt
+Phiên bản **2.1.5** · Phát hành ngày 03/12/2026 · Giao diện tiếng Anh và tiếng Việt
 
 ### Các module
 
@@ -136,7 +136,7 @@ Phiên bản **2.1.4** · Phát hành ngày 03/12/2026 · Giao diện tiếng An
 
 #### 1. Tải và giải nén
 
-Tải `NghiaTypePlugin-2.1.4.7z` tại [GitHub Releases](https://github.com/nghiatype/NghiaType_Plugin/releases/latest), sau đó dùng 7-Zip giải nén toàn bộ thư mục. Không tách riêng `NghiaType.py` khỏi các thư mục đi kèm.
+Tải `NghiaTypePlugin-2.1.5.7z` tại [GitHub Releases](https://github.com/nghiatype/NghiaType_Plugin/releases/latest), sau đó dùng 7-Zip giải nén toàn bộ thư mục. Không tách riêng `NghiaType.py` khỏi các thư mục đi kèm.
 
 #### 2. Cài encoding NghiaType vào FontLab 8
 
@@ -175,7 +175,7 @@ NghiaType chạy trong môi trường PythonQt của FontLab, không phải ứn
 
 Bản phát hành công khai không chứa toàn bộ file `alias.dat` có nguồn gốc từ FontLab. Hãy giữ file alias hiện có trên máy. Nếu cần bổ sung công thức, sao lưu alias trước và làm theo [hướng dẫn tài nguyên](Resources/README.md). Không dùng Latin Correction.dat để thay thế toàn bộ alias.dat.
 
-Accent Composer có logic recipe riêng, bao gồm dấu ghép tiếng Việt và biến thể `.case`. Hỗ trợ cả tên dấu ghép viết liền và có dấu gạch dưới; encoding liệt kê cả hai nhưng Stacked Marks chỉ cần một tên cho mỗi thiết kế. Dấu ghép mới còn thiếu dùng tên viết liền để tương thích alias native. Plugin thêm nháy đơn khi tham chiếu component có dấu gạch dưới trong recipe trực tiếp. Kết quả dựng glyph native vẫn có thể khác nhau tùy cấu hình recipe của FontLab.
+Accent Composer có logic recipe riêng, bao gồm dấu ghép tiếng Việt và biến thể `.case`. Hỗ trợ cả tên dấu ghép viết liền và có dấu gạch dưới; encoding liệt kê cả hai nhưng Stacked Marks chỉ cần một tên cho mỗi thiết kế. Trong Language Coverage → Stacked Marks, **Cả hai kiểu tên (Either name)** tính một trong hai kiểu và mặc định tạo tên viết liền khi còn thiếu. Chọn **Không có _ (Without _)** hoặc **Có _ (With _)** để hiển thị và tạo đúng kiểu tên, bao gồm biến thể `.case`. Copy glyph names sử dụng kiểu tên đã chọn. Plugin thêm nháy đơn khi tham chiếu component có dấu gạch dưới trong recipe trực tiếp. Kết quả dựng glyph native vẫn có thể khác nhau tùy cấu hình recipe của FontLab.
 
 ### Variable Check
 

@@ -114,9 +114,16 @@ def scan(master, include_stacked=False):
         raise RuntimeError('Unicode read failed for %d glyphs (%s).' % (len(failures), failures[0]))
     return inventory
 
-def entry(cp, inventory):
+def stacked_points(mode='either'):
+    """Return the 16 logical designs or the 16 exact names for a chosen style."""
+    if mode == 'underscore': return set(STACKED_ALIASES.values())
+    if mode in ('either', 'joined'): return set(STACKED_NAMES)
+    raise ValueError('Unknown stacked mark naming mode')
+
+
+def entry(cp, inventory, exact=False):
     names=inventory.get(cp,[])
-    if cp in STACKED_ALIASES:
+    if not exact and cp in STACKED_ALIASES:
         names = list(names) + list(inventory.get(STACKED_ALIASES[cp], []))
         # An existing usable drawing wins. Reuse an empty existing slot before
         # proposing a new name; never create the other spelling just for coverage.

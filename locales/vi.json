@@ -1,4 +1,8 @@
 {
+  "Either name counts both spellings toward coverage. Choose an exact naming style to build that spelling.": "Cả hai kiểu tên đều được tính vào độ phủ. Chọn kiểu tên cụ thể để tạo đúng kiểu đó.",
+  "With _": "Có _",
+  "Without _": "Không có _",
+  "Either name": "Cả hai kiểu tên",
   "%d axes · %d masters · %d instances · %d to review": "%d trục · %d master · %d instance · %d cần xem lại",
   "%d glyphs sampled · %d tangent joins · %d findings": "%d glyph đã lấy mẫu · %d tiếp tuyến · %d phát hiện",
   "Anchor Audit": "Kiểm tra anchor",
