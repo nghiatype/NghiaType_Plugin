@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-#FLM: NghiaType Plugin 2.1.2
+#FLM: NghiaType Plugin 2.1.3
 """NghiaType Tools V3: consolidated Native and OpenType kerning workflow.
 
 PythonQt / FontLab 8 (FL9 support remains experimental).
 The Native tab calls the existing V2 scanner/planner; OpenType and Native
-use separate guarded FL8 COPY-only writers.
+use separate guarded FL8 writers.
 
 Keep source ASCII-only for FontLab's Macro panel compatibility.
 """
@@ -47,8 +47,8 @@ import traceback
 import unicodedata
 
 
-PUBLIC_VERSION = "2.1.2"
-RELEASE_DATE = "01.12.2026"
+PUBLIC_VERSION = "2.1.3"
+RELEASE_DATE = "03.12.2026"
 SHELL_VERSION = PUBLIC_VERSION
 NATIVE_GUI_FILENAME = "NativeUI.py"
 GLYPH_ENGINE_FILENAME = "NghiaType_GlyphStudio_Unified_UI_Engine.py"
@@ -420,7 +420,7 @@ def load_exact_readonly_module(path, expected_filename, module_key, functions):
 
 
 def load_exact_ot_writer_module(path):
-    """Load only the known FL8 test-COPY writer; never execute a write on import."""
+    """Load only the known FL8 guarded writer; never execute a write on import."""
     return load_exact_readonly_module(
         path, OT_WRITER_FILENAME, "_nghiatype_v3_ot_guarded_writer",
         ("guarded_write_to_copy", "render_writer_result")
@@ -597,7 +597,7 @@ def start_gui(fontlab, QtCore, QtGui):
             # can be written again. Do not confuse these two states.
             self.native_cycle_applied = False
             self.native_selection_locked = False
-            # A failed or unverified OT write also makes this COPY unsafe.
+            # A failed or unverified OT write also makes this font unsafe.
             self.ot_write_failed = False
             self.ot_v1_core = None
             self.ot_crosscheck_core = None
@@ -1485,7 +1485,7 @@ def start_gui(fontlab, QtCore, QtGui):
             """One explicit confirmation with a required tick, like the UX demo.
 
             This is UI consent only. Native/OT writers MUST still run their
-            live COPY guards, fresh preflight and exact post-write readback.
+            live font guards, fresh preflight and exact post-write readback.
             Dialog rejection (including window close) never authorizes a write.
             """
             dialog = QtGui.QDialog(self)
@@ -1560,7 +1560,7 @@ def start_gui(fontlab, QtCore, QtGui):
             container.addWidget(consent)
             helper = self.paragraph(
                 _nt_tr("Tick the box to continue. If verification fails, close "
-                "this test COPY without saving.")
+                "this font without saving.")
             )
             container.addWidget(helper)
 
@@ -1940,7 +1940,7 @@ def start_gui(fontlab, QtCore, QtGui):
                 (_nt_tr("Scan compare"), _nt_tr("See which Native and OpenType "
                  "classes have different glyphs. This only checks.")),
                 (_nt_tr("Scan OT"), _nt_tr("Choose missing OpenType glyphs, "
-                 "check your changes, then confirm on a test COPY.")),
+                 "check your changes, then confirm.")),
             )
             if 0 <= index < len(labels):
                 button, description = labels[index]
@@ -1949,7 +1949,7 @@ def start_gui(fontlab, QtCore, QtGui):
                         button = _nt_tr("Scan unavailable")
                         description = (
                             _nt_tr("The previous write could not be verified. "
-                            "DO NOT SAVE this test COPY.")
+                            "DO NOT SAVE this font.")
                         )
                     elif self.ot_sync_applied:
                         button = _nt_tr("Scan Native again")
@@ -1993,7 +1993,7 @@ def start_gui(fontlab, QtCore, QtGui):
                     _nt_ui(self.native_apply_badge, 'setText', _nt_tr("DO NOT SAVE"))
                     _nt_ui(self.native_apply_note, 'setText', 
                         _nt_tr("The previous OpenType write could not be verified. "
-                        "Close the test COPY without saving.")
+                        "Close the font without saving.")
                     )
                 self.refresh_kerning_guidance()
 
@@ -2035,7 +2035,7 @@ def start_gui(fontlab, QtCore, QtGui):
                 title = _nt_tr("DO NOT SAVE")
                 detail = (
                     _nt_tr("A previous write could not be verified. Close the "
-                    "test COPY without saving.")
+                    "font without saving.")
                 )
             elif index == 0:
                 if self.ot_sync_applied:
@@ -2836,7 +2836,7 @@ def start_gui(fontlab, QtCore, QtGui):
             apply_body_layout.setSpacing(5)
             self.native_apply_note = self.paragraph(
                 _nt_tr("Select glyphs, check your selection, then confirm. "
-                "You will save the test COPY yourself.")
+                "You will save the font yourself.")
             )
             apply_body_layout.addWidget(self.native_apply_note)
             native_actions = QtGui.QHBoxLayout()
@@ -2844,7 +2844,7 @@ def start_gui(fontlab, QtCore, QtGui):
             self.native_check_button = _nt_new(QtGui.QPushButton, _nt_tr("Check selection"))
             self.native_check_button.setEnabled(False)
             _nt_ui(self.native_check_button, 'setToolTip', 
-                _nt_tr("Check the live Native classes, kerning pairs, font COPY "
+                _nt_tr("Check the live Native classes, kerning pairs, font "
                 "and selected glyphs. This does not write or save.")
             )
             native_actions.addWidget(self.native_check_button, 1)
@@ -2852,7 +2852,7 @@ def start_gui(fontlab, QtCore, QtGui):
             self.native_apply_button.setObjectName("nativeApply")
             _nt_ui(self.native_apply_button, 'setToolTip', 
                 _nt_tr("Add the selected glyphs to existing Native kerning classes "
-                "in your saved test COPY. Confirmation is required.")
+                "in your saved font. Confirmation is required.")
             )
             self.native_apply_button.setEnabled(False)
             self.native_apply_button.setMinimumHeight(32)
@@ -3361,7 +3361,7 @@ def start_gui(fontlab, QtCore, QtGui):
                 pass
 
         def opentype_sync_page(self):
-            """Preview selection with a separately confirmed FL8 COPY writer."""
+            """Preview selection with a separately confirmed FL8 guarded writer."""
             page = QtGui.QWidget()
             layout = QtGui.QVBoxLayout(page)
             layout.setContentsMargins(12, 8, 12, 8)
@@ -3519,7 +3519,7 @@ def start_gui(fontlab, QtCore, QtGui):
             preview_head.addWidget(self.ot_preflight_button)
             self.ot_writer_button = _nt_new(QtGui.QPushButton, _nt_tr("Add selected glyphs..."))
             _nt_ui(self.ot_writer_button, 'setToolTip', 
-                _nt_tr("FL8 saved COPY only. After PASS, choose a separate .fea "
+                _nt_tr("Saved FL8 font only. After PASS, choose a separate .fea "
                 "backup and confirm. Exact readback; no automatic Compile or Save.")
             )
             self.ot_writer_button.setEnabled(False)
@@ -4991,7 +4991,7 @@ def start_gui(fontlab, QtCore, QtGui):
             path = companion_script_hint(OT_WRITER_FILENAME)
             if not path:
                 chosen = QtGui.QFileDialog.getOpenFileName(
-                    self, _nt_tr("Select the V3 FL8 COPY writer engine"),
+                    self, _nt_tr("Select the V3 FL8 guarded writer engine"),
                     "", "Python scripts (*.py)"
                 )
                 if isinstance(chosen, (tuple, list)):
@@ -5407,7 +5407,7 @@ def start_gui(fontlab, QtCore, QtGui):
             if self.native_write_failed:
                 raise RuntimeError(
                     "The previous Native write could not be verified. "
-                    "DO NOT SAVE this test COPY or proceed to OpenType."
+                    "DO NOT SAVE this font or proceed to OpenType."
                 )
             # A verified Native in-memory write may feed a fresh live
             # Cross-check and OT preflight in this FontLab session.
@@ -5512,7 +5512,7 @@ def start_gui(fontlab, QtCore, QtGui):
                 _nt_ui(self.ot_sync_summary, 'setText', 
                     _nt_tr("Could not confirm that the changes were added correctly. "
                     "DO NOT SAVE this font. Check the details or close the "
-                    "test COPY without saving.")
+                    "font without saving.")
                 )
                 _nt_ui(self.ot_sync_latest_line, 'setText', 
                     _nt_tr("Latest: Add stopped. DO NOT SAVE the test font.")
@@ -5523,7 +5523,7 @@ def start_gui(fontlab, QtCore, QtGui):
                 self.refresh_kerning_guidance()
 
         def run_ot_writer(self):
-            """Explicitly confirmed FL8 COPY-only in-memory kern write."""
+            """Explicitly confirmed FL8 guarded in-memory kern write."""
             approved = self.ot_last_preflight
             if (approved is None or
                     not approved["ready_for_writer_integration_test"] or
@@ -5575,7 +5575,7 @@ def start_gui(fontlab, QtCore, QtGui):
                     ),
                 ],
                 count,
-                _nt_tr("This is a test COPY; I backed up the original and will save manually.")
+                _nt_tr("I have a backup of the font and will save manually.")
             )
             if not accepted:
                 _nt_ui(self.status_label, 'setText', _nt_tr("Add cancelled. Nothing changed."))
@@ -5703,7 +5703,7 @@ def start_gui(fontlab, QtCore, QtGui):
                 self.ot_write_failed = True
                 message = (
                     "The result could not be confirmed. DO NOT SAVE your "
-                    "test COPY. Open FEA details to find out what happened."
+                    "font. Open FEA details to find out what happened."
                 )
             _nt_ui(self.ot_sync_summary, 'setText', message)
             _nt_ui(self.ot_sync_latest_line, 'setText', "Latest: " + message)
@@ -6127,7 +6127,7 @@ def start_gui(fontlab, QtCore, QtGui):
             if self.native_write_failed or self.ot_write_failed:
                 raise RuntimeError(
                     "A previous write could not be verified. DO NOT SAVE this "
-                    "test COPY; close it without saving before retrying."
+                    "font; close it without saving before retrying."
                 )
             backend, core = self.get_native_backend()
             if backend is None or core is None:
@@ -6163,7 +6163,7 @@ def start_gui(fontlab, QtCore, QtGui):
             _nt_ui(self.native_apply_badge, 'setText', _nt_tr("CHECK FIRST"))
             _nt_ui(self.native_apply_note, 'setText', 
                 _nt_tr("Select glyphs, check your selection, then confirm. "
-                "You will save the test COPY yourself.")
+                "You will save the font yourself.")
             )
             self.native_selected = set()
             self.native_entries = []
@@ -6697,7 +6697,7 @@ def start_gui(fontlab, QtCore, QtGui):
             font_name = ntpath.basename(snap["font_path"])
             if not snap["font_path"] or not os.path.isfile(snap["font_path"]):
                 return None, [
-                    "Save a disposable font COPY on disk before adding glyphs."
+                    "Save the font on disk before adding glyphs."
                 ]
             return self.native_backend.fresh_preflight(
                 fontlab, self.native_core, snap, self.native_preview,
@@ -6757,10 +6757,10 @@ def start_gui(fontlab, QtCore, QtGui):
             _nt_ui(self.native_live_badge, 'setText', _nt_tr("SELECTION LOCKED / CHECK PASSED"))
             _nt_ui(self.native_apply_note, 'setText', 
                 _nt_tr("%d glyphs ready. You can now confirm the changes "
-                "to your test COPY.") % self.native_preview["count"]
+                "to your font.") % self.native_preview["count"]
             )
             self.set_native_latest(
-                _nt_tr("Checks passed. You can confirm adding to your test COPY.")
+                _nt_tr("Checks passed. You can confirm adding to your font.")
             )
             _nt_ui(self.status_label, 'setText', 
                 _nt_tr("Native check passed. The font has not changed yet.")
@@ -6796,7 +6796,7 @@ def start_gui(fontlab, QtCore, QtGui):
                     self.reset_ot_sync_preview()
                     message = (
                         "Could not verify the Native changes. DO NOT SAVE "
-                        "this test COPY; close it without saving."
+                        "this font; close it without saving."
                     )
                 else:
                     self.set_native_selection_locked(False)
@@ -6815,7 +6815,7 @@ def start_gui(fontlab, QtCore, QtGui):
                 _nt_ui(self.status_label, 'setText', message)
 
         def run_native_guarded_apply(self):
-            """Explicit FL8 COPY-only Native write using verified V2 backend."""
+            """Explicit FL8 guarded Native write using verified V2 backend."""
             preview = self.native_preview
             snap = self.native_snapshot
             if (preview is None or snap is None or self.native_cycle_applied or
@@ -6856,7 +6856,7 @@ def start_gui(fontlab, QtCore, QtGui):
                     "Nothing will be saved or compiled automatically.")
                 ],
                 preview["count"],
-                _nt_tr("This is a test COPY, and I have a backup of the original.")
+                _nt_tr("I have a backup of the font.")
             )
             if not accepted:
                 _nt_ui(self.status_label, 'setText', _nt_tr("Add cancelled. Nothing changed."))
@@ -6929,7 +6929,7 @@ def start_gui(fontlab, QtCore, QtGui):
                         ", ".join(step["added"])
                     ))
                 lines.extend(["", "Other Native classes and pair values: unchanged.",
-                              "Continue to Cross-check. Save TEST COPY manually."])
+                              "Continue to Cross-check. Save FONT manually."])
                 self.native_diagnostics.setPlainText("\n".join(lines))
                 _nt_ui(self.native_live_badge, 'setText', 
                     _nt_tr("%d GLYPHS ADDED") % preview["count"]
@@ -6948,12 +6948,12 @@ def start_gui(fontlab, QtCore, QtGui):
                 _nt_ui(self.native_apply_badge, 'setText', _nt_tr("DO NOT SAVE"))
                 self.native_diagnostics.setPlainText(
                     "NATIVE WRITE / COULD NOT VERIFY / POSSIBLE PARTIAL CHANGES\n"
-                    "DO NOT SAVE. CLOSE TEST COPY WITHOUT SAVING.\n\n" +
+                    "DO NOT SAVE. CLOSE FONT WITHOUT SAVING.\n\n" +
                     result.get("error", "Unknown readback error")
                 )
                 label = (
                     "Native change could not be verified. DO NOT SAVE; "
-                    "close this test COPY without saving."
+                    "close this font without saving."
                 )
             _nt_ui(self.native_apply_note, 'setText', label)
             # Leave the diagnostics available, without forcing a verbose

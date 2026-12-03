@@ -13,10 +13,11 @@ with open(os.path.join(os.path.dirname(__file__), 'NativeNames.json'), encoding=
     NATIVE_NAMES = json.load(_f)
 
 # Explicit unencoded Vietnamese stacked marks; mirrors Resources/Encoding/NghiaType.enc.
-STACKED_RECIPES = {base + "_" + tone + suffix: (base, tone, bool(suffix))
+STACKED_RECIPES = {base + separator + tone + suffix: (base, tone, bool(suffix))
                    for base in ('circumflexcomb', 'brevecomb')
                    for tone in ('gravecomb', 'acutecomb', 'tildecomb', 'hookabovecomb')
-                   for suffix in ('', '.case')}
+                   for suffix in ('', '.case')
+                   for separator in ('', '_')}
 
 FLAG_HUES = {'Pink': 330, 'Orange': 34, 'Green': 120,
              'Cyan': 185, 'Purple': 260, 'Blue': 218}
@@ -250,15 +251,29 @@ def _stacked_letter_recipe(pkg, cp, master, read, engine):
         if g is not None and _name(g, read) == candidate:
             source = engine.layer(g, master)
             if source is not None and _art(source, read):
-                return parts[0] + '+' + candidate
+                return engine.direct_recipe([parts[0], candidate])
     return None
 
 
 def _try_build(fl, pkg, name, cp, master, ly, read, engine):
     # Only new/empty layers reach this writer. Other recipes still use FontLab.
-    if not str(read(ly, 'recipe', '') or ''):
-        recipe = _stacked_letter_recipe(pkg, cp, master, read, engine)
-        if recipe: ly.recipe = recipe
+    old = str(read(ly, 'recipe', '') or '')
+    recipe = _stacked_letter_recipe(pkg, cp, master, read, engine)
+    expected = None
+    if recipe and (not old or old == recipe.replace("'", '') or old == recipe):
+        ly.recipe = recipe
+        expected = recipe
+    elif cp is not None:
+        # An existing empty layer may carry a different .case/regular
+        # choice. Preserve that choice, correcting only known stack names.
+        base = ud.normalize('NFD', chr(cp))[0]
+        tokens = engine.parse_direct(old, base)
+        if tokens and len(tokens) == 2 and engine._is_stack_name(tokens[1]) and '_' in tokens[1]:
+            part = _lookup(pkg.findName(tokens[1]), read)
+            source = engine.layer(part, master) if part is not None else None
+            if source is not None and _art(source, read):
+                expected = engine.direct_recipe(tokens)
+                ly.recipe = expected
     ly.autoLayer = True
     built = ly.buildAuto()
     if built not in (True, 1) and not _art(ly, read) and not str(read(ly, 'recipe', '') or ''):
@@ -273,6 +288,10 @@ def _try_build(fl, pkg, name, cp, master, ly, read, engine):
             built = ly.buildAuto()
     if built not in (True, 1) or not read(ly, 'autoLayer', False): return False
     if _art(ly, read):
+        # Verify that a quoted stacked mark was not expanded into two marks.
+        if expected and (str(read(ly, 'recipe', '') or '') != expected or
+                         not engine.direct_stack_verified(ly, expected, expected.split('+', 1)[0])):
+            raise RuntimeError('Stacked letter component readback mismatch: ' + expected)
         # Reject self-references and unresolved/empty component dependencies.
         refs = engine.refs(ly)
         if refs is None: return False

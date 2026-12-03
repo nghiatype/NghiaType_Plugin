@@ -1,6 +1,6 @@
 # NghiaType Plugin
 
-![Version](https://img.shields.io/badge/version-2.1.2-49632C) ![FontLab](https://img.shields.io/badge/FontLab-8%20%7C%209%20experimental-555555) ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Vietnamese-555555)
+![Version](https://img.shields.io/badge/version-2.1.3-49632C) ![FontLab](https://img.shields.io/badge/FontLab-8%20%7C%209%20experimental-555555) ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Vietnamese-555555)
 
 [English](#english) · [Tiếng Việt](#tiếng-việt) · [Download](https://github.com/nghiatype/NghiaType_Plugin/releases/latest) · [DEVLOG](DEVLOG.md)
 
@@ -10,7 +10,7 @@
 
 NghiaType started as the Vietnamese Kerning Assistant and grew into a toolkit for Latin and Vietnamese type design. It brings glyph creation, kerning, OpenType editing, language coverage and font quality checks into one workspace, while using FontLab's native workflows wherever possible.
 
-Version **2.1.2** · Released December 1, 2026 · English and Vietnamese UI
+Version **2.1.3** · Released December 3, 2026 · English and Vietnamese UI
 
 ### Workspaces
 
@@ -29,7 +29,7 @@ Version **2.1.2** · Released December 1, 2026 · English and Vietnamese UI
 
 #### 1. Download and extract
 
-Download `NghiaTypePlugin-2.1.2.7z` from [GitHub Releases](https://github.com/nghiatype/NghiaType_Plugin/releases/latest) and extract the entire folder with 7-Zip. Do not move `NghiaType.py` away from its companion folders.
+Download `NghiaTypePlugin-2.1.3.7z` from [GitHub Releases](https://github.com/nghiatype/NghiaType_Plugin/releases/latest) and extract the entire folder with 7-Zip. Do not move `NghiaType.py` away from its companion folders.
 
 #### 2. Install the NghiaType encoding in FontLab 8
 
@@ -46,7 +46,7 @@ The encoding is included in the release archive. You can also [download NghiaTyp
 4. Copy `NghiaType.enc` into this folder. If you use a custom FontLab user data location, use the `Encoding` subfolder of that location instead. You can check it in FontLab Preferences.
 5. Restart FontLab 8, open a font and select **NghiaType** from the Encoding menu in the Font window.
 
-The encoding contains 1,279 unique glyph names, including Vietnamese, Latin and additional Greek and Cyrillic entries. It organizes glyphs by name and makes missing glyphs easier to see. It does not create or rename glyphs, change Unicode mappings or guarantee shaping support. Installing the encoding is recommended for the NghiaType workflow, but is not required to start the plugin.
+The encoding contains 1,295 unique glyph names, including Vietnamese, Latin and additional Greek and Cyrillic entries. It organizes glyphs by name and makes missing glyphs easier to see. It does not create or rename glyphs, change Unicode mappings or guarantee shaping support. Installing the encoding is recommended for the NghiaType workflow, but is not required to start the plugin.
 
 See [Importing Settings and Shortcuts into FontLab 8](https://help.fontlab.com/fontlab/8/tutorials/calfonts/0.%20Installation%20and%20Set%20Up/00a%20Importing%20Settings%20and%20Shortcuts%20into%20FL%208/), under **Import/Export Recipes, Encoding, and Codepages**, for the default user data folder location.
 
@@ -68,7 +68,7 @@ NghiaType runs inside FontLab's PythonQt environment, not as a standalone Python
 
 The public release does not contain the full FontLab-derived `alias.dat`. Keep your existing alias file. If you need the optional corrections, back up your alias file and follow [Resources/README.md](Resources/README.md). Do not replace the full alias file with Latin Correction.dat.
 
-Accent Composer includes its own recipe logic, including Vietnamese stacked marks and `.case` variants. Native glyph-building results may still vary with the local FontLab recipe configuration.
+Accent Composer includes its own recipe logic, including Vietnamese stacked marks and `.case` variants. Both joined and underscore-separated stacked mark names are supported; the encoding lists both, and Stacked Marks coverage requires only one spelling per design. New missing stacked marks use joined names for native alias compatibility. The plugin quotes underscore-containing component names in direct recipes. Native glyph-building results may still vary with the local FontLab recipe configuration.
 
 ### Variable Check
 
@@ -85,13 +85,13 @@ Version 2.1.0 introduces a dedicated workspace for read-only variable font sourc
 
 Axes Profile provides 1D Tracks, a 2D Map and interactive glyph previews. Select a master, named instance or custom axis location, then enter a glyph name or Unicode character, such as `ấ`, `acircumflexacute` or `uni1EA5`. Composite interpolation previews remain experimental.
 
-In 2.1.2, glyph previews support sparse master sets and component-based glyphs when FontLab returns no interpolated outlines. Click a master or instance marker to preview its stored location; switch between 1D and 2D without rescanning. The preview retains a stable baseline and scale, with advance width shown below the glyph. Mouse-wheel scrolling no longer changes the axis sliders or dropdown values. Variable Check is disabled when the active font has no variation axes or no font is open.
+Since 2.1.2, glyph previews support sparse master sets and component-based glyphs when FontLab returns no interpolated outlines. Click a master or instance marker to preview its stored location; switch between 1D and 2D without rescanning. The preview retains a stable baseline and scale, with advance width shown below the glyph. Mouse-wheel scrolling no longer changes the axis sliders or dropdown values. Variable Check is disabled when the active font has no variation axes or no font is open.
 
 A review finding is not necessarily an export error. Use an independent validator such as [Fontspector](https://fontspector.com/) for exported fonts.
 
 ### Everyday workflow and updates
 
-For tools that edit fonts, use **Scan → Preview / Review → Apply**. Review selected changes, back up your font and save manually in FontLab. Some guarded writers require preflight checks or a saved test copy. NghiaType does not automatically save or compile fonts.
+For tools that edit fonts, use **Scan → Preview / Review → Apply**. Review selected changes, back up your font and save manually in FontLab. Some guarded writers require preflight checks and a saved font; no special filename is required. NghiaType does not automatically save or compile fonts.
 
 To check for updates, open **Settings → Check for updates**. The plugin checks GitHub stable releases. When a newer release has a matching 7z or ZIP asset, **Download** opens the archive download in your browser and **View releases** opens the release notes. If no matching archive is available, you can still open the release page. Updates are installed manually; the plugin never overwrites its own files.
 
@@ -117,7 +117,7 @@ When reporting an issue, include your FontLab version, operating system, workspa
 
 NghiaType khởi đầu là công cụ hỗ trợ kerning tiếng Việt, sau đó phát triển thành bộ công cụ dành cho thiết kế chữ Latin và tiếng Việt. Plugin tập hợp các công việc tạo glyph, kerning, chỉnh sửa OpenType, kiểm tra độ phủ ngôn ngữ và chất lượng font trong một giao diện thống nhất, tận dụng các chức năng native của FontLab.
 
-Phiên bản **2.1.2** · Phát hành ngày 01/12/2026 · Giao diện tiếng Anh và tiếng Việt
+Phiên bản **2.1.3** · Phát hành ngày 03/12/2026 · Giao diện tiếng Anh và tiếng Việt
 
 ### Các module
 
@@ -136,7 +136,7 @@ Phiên bản **2.1.2** · Phát hành ngày 01/12/2026 · Giao diện tiếng An
 
 #### 1. Tải và giải nén
 
-Tải `NghiaTypePlugin-2.1.2.7z` tại [GitHub Releases](https://github.com/nghiatype/NghiaType_Plugin/releases/latest), sau đó dùng 7-Zip giải nén toàn bộ thư mục. Không tách riêng `NghiaType.py` khỏi các thư mục đi kèm.
+Tải `NghiaTypePlugin-2.1.3.7z` tại [GitHub Releases](https://github.com/nghiatype/NghiaType_Plugin/releases/latest), sau đó dùng 7-Zip giải nén toàn bộ thư mục. Không tách riêng `NghiaType.py` khỏi các thư mục đi kèm.
 
 #### 2. Cài encoding NghiaType vào FontLab 8
 
@@ -153,7 +153,7 @@ File encoding đã có sẵn trong gói phát hành. Bạn cũng có thể [tả
 4. Chép `NghiaType.enc` vào thư mục này. Nếu đã thay đổi vị trí lưu dữ liệu người dùng của FontLab, hãy chép vào thư mục con `Encoding` tại vị trí đó. Có thể kiểm tra đường dẫn trong Preferences của FontLab.
 5. Mở lại FontLab 8, mở một font và chọn **NghiaType** trong menu Encoding của cửa sổ Font.
 
-Encoding gồm 1.279 tên glyph không trùng lặp, bao gồm tiếng Việt, Latin và một số glyph Greek, Cyrillic. File giúp sắp xếp glyph theo tên và dễ nhận biết glyph còn thiếu. Encoding không tự tạo glyph, đổi tên glyph, thay đổi Unicode hay bảo đảm khả năng shaping. Nên cài encoding để thuận tiện khi làm việc với NghiaType, nhưng plugin vẫn có thể khởi động nếu chưa cài file này.
+Encoding gồm 1.295 tên glyph không trùng lặp, bao gồm tiếng Việt, Latin và một số glyph Greek, Cyrillic. File giúp sắp xếp glyph theo tên và dễ nhận biết glyph còn thiếu. Encoding không tự tạo glyph, đổi tên glyph, thay đổi Unicode hay bảo đảm khả năng shaping. Nên cài encoding để thuận tiện khi làm việc với NghiaType, nhưng plugin vẫn có thể khởi động nếu chưa cài file này.
 
 Tham khảo [hướng dẫn nhập dữ liệu vào FontLab 8](https://help.fontlab.com/fontlab/8/tutorials/calfonts/0.%20Installation%20and%20Set%20Up/00a%20Importing%20Settings%20and%20Shortcuts%20into%20FL%208/), mục **Import/Export Recipes, Encoding, and Codepages**, để biết vị trí thư mục dữ liệu người dùng mặc định.
 
@@ -175,7 +175,7 @@ NghiaType chạy trong môi trường PythonQt của FontLab, không phải ứn
 
 Bản phát hành công khai không chứa toàn bộ file `alias.dat` có nguồn gốc từ FontLab. Hãy giữ file alias hiện có trên máy. Nếu cần bổ sung công thức, sao lưu alias trước và làm theo [hướng dẫn tài nguyên](Resources/README.md). Không dùng Latin Correction.dat để thay thế toàn bộ alias.dat.
 
-Accent Composer có logic recipe riêng, bao gồm dấu ghép tiếng Việt và biến thể `.case`. Kết quả dựng glyph native vẫn có thể khác nhau tùy cấu hình recipe của FontLab.
+Accent Composer có logic recipe riêng, bao gồm dấu ghép tiếng Việt và biến thể `.case`. Hỗ trợ cả tên dấu ghép viết liền và có dấu gạch dưới; encoding liệt kê cả hai nhưng Stacked Marks chỉ cần một tên cho mỗi thiết kế. Dấu ghép mới còn thiếu dùng tên viết liền để tương thích alias native. Plugin thêm nháy đơn khi tham chiếu component có dấu gạch dưới trong recipe trực tiếp. Kết quả dựng glyph native vẫn có thể khác nhau tùy cấu hình recipe của FontLab.
 
 ### Variable Check
 
@@ -192,13 +192,13 @@ Phiên bản 2.1.0 bổ sung module kiểm tra source variable font, không ghi 
 
 Axes Profile cung cấp thanh trục 1D, bản đồ 2D và xem trước glyph tương tác. Chọn master, named instance hoặc vị trí trục tùy chỉnh, sau đó nhập ký tự Unicode hoặc tên glyph, ví dụ `ấ`, `acircumflexacute` hoặc `uni1EA5`. Xem trước nội suy composite vẫn là tính năng thử nghiệm.
 
-Ở phiên bản 2.1.2, Glyph Preview hỗ trợ tập master thưa (Sparse Masters) và glyph ghép component khi FontLab không trả về outline nội suy. Bấm trực tiếp marker master hoặc instance để xem trước tại tọa độ đã lưu; chuyển giữa 1D và 2D mà không cần quét lại. Preview giữ baseline và tỷ lệ ổn định, hiển thị advance width bên dưới glyph. Lăn chuột không còn tự đổi giá trị slider hoặc dropdown. Variable Check bị vô hiệu hóa khi font hiện tại không có trục biến thiên hoặc chưa mở font.
+Từ phiên bản 2.1.2, Glyph Preview hỗ trợ tập master thưa (Sparse Masters) và glyph ghép component khi FontLab không trả về outline nội suy. Bấm trực tiếp marker master hoặc instance để xem trước tại tọa độ đã lưu; chuyển giữa 1D và 2D mà không cần quét lại. Preview giữ baseline và tỷ lệ ổn định, hiển thị advance width bên dưới glyph. Lăn chuột không còn tự đổi giá trị slider hoặc dropdown. Variable Check bị vô hiệu hóa khi font hiện tại không có trục biến thiên hoặc chưa mở font.
 
 Mục cần xem xét không nhất thiết là lỗi khi xuất font. Hãy dùng công cụ kiểm tra độc lập như [Fontspector](https://fontspector.com/) để kiểm tra font đã xuất.
 
 ### Quy trình sử dụng và cập nhật
 
-Với các công cụ có chức năng chỉnh sửa font, sử dụng **Scan → Preview / Review → Apply**. Kiểm tra các thay đổi đã chọn, sao lưu font và chủ động lưu trong FontLab. Một số thao tác ghi cần kiểm tra trước hoặc bản sao đã lưu. NghiaType không tự lưu hay compile font.
+Với các công cụ có chức năng chỉnh sửa font, sử dụng **Scan → Preview / Review → Apply**. Kiểm tra các thay đổi đã chọn, sao lưu font và chủ động lưu trong FontLab. Một số thao tác ghi cần kiểm tra trước và font đã lưu; không yêu cầu tên file đặc biệt. NghiaType không tự lưu hay compile font.
 
 Để kiểm tra bản cập nhật, vào **Settings → Check for updates** (Cài đặt → Kiểm tra cập nhật). Plugin kiểm tra bản phát hành ổn định trên GitHub. Khi có phiên bản mới hơn với file 7z hoặc ZIP phù hợp, **Tải xuống** mở liên kết tải gói phát hành trong trình duyệt và **Xem bản phát hành** mở ghi chú phát hành. Nếu chưa có gói phù hợp, bạn vẫn có thể mở trang Release. Việc cài đặt bản cập nhật thực hiện thủ công; plugin không tự ghi đè file của chính nó.
 

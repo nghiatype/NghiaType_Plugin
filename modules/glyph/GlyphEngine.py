@@ -428,6 +428,13 @@ def stacked_mark_name(accent, tone, inv, use_case=False, suffix='', fallback=Tru
     return next((name for name in candidates if name in inv), None)
 
 
+def direct_recipe(names):
+    """Serialize glyph names, not Legacy recipe operators."""
+    if not all(VALID_NAME.fullmatch(name) for name in names):
+        raise ValueError('Invalid direct recipe glyph name')
+    return '+'.join("'" + name + "'" if '_' in name else name for name in names)
+
+
 def make_recipe(base, accent, tone, inv, tone_style='auto', auto_horn=True):
     """Try an existing stacked mark; respect an explicitly selected suffix."""
     pieces = []
@@ -445,7 +452,7 @@ def make_recipe(base, accent, tone, inv, tone_style='auto', auto_horn=True):
         # Only try suffixes on the dedicated drawing, never substitute an
         # ordinary caron/cedilla for a special Latin correction.
         custom = tuple(mark + suffix for mark in special if not mark.endswith('.case')) if suffix and tone_style.startswith('suffix_') else ()
-        return base + '+' + next((mark for mark in custom + special if mark in inv), special[0])
+        return direct_recipe([base, next((mark for mark in custom + special if mark in inv), special[0])])
     a = pick_mark(accent, inv, tone_style, auto_horn, suffix=suffix) if accent else ''
     t = pick_mark(tone, inv, tone_style, auto_horn, suffix=suffix) if tone else ''
     if a and t and tone != 'dotbelow':
@@ -462,7 +469,7 @@ def make_recipe(base, accent, tone, inv, tone_style='auto', auto_horn=True):
             pieces = [a, t]
     else:
         pieces = [s for s in (a, t) if s]
-    return '+'.join([base] + pieces)
+    return direct_recipe([base] + pieces)
 
 
 def remap_source_marks(recipe, alt, inv, tone_style, auto_horn=True):
@@ -513,23 +520,32 @@ def remap_source_marks(recipe, alt, inv, tone_style, auto_horn=True):
             result.append(candidate if candidate.endswith(suffix) and candidate in inv else token)
         else:
             result.append(token)
-    return '+'.join(result)
+    return direct_recipe(result)
 
 
 def parse_direct(text, base):
     if not isinstance(text, str) or text != text.strip() or any(c.isspace() for c in text):
         return None
-    tokens = text.split('+')
-    if not 2 <= len(tokens) <= 8 or tokens[0] != base:
+    raw = text.split('+')
+    if not 2 <= len(raw) <= 8:
         return None
-    return tokens if all(VALID_NAME.fullmatch(x) for x in tokens) else None
+    tokens = [t[1:-1] if t.startswith("'") and t.endswith("'") else t for t in raw]
+    # Also read old unquoted names for migration; never emit them anew.
+    if tokens[0] != base or not all(VALID_NAME.fullmatch(t) for t in tokens):
+        return None
+    return tokens
 
 
 def direct_from_source(source_layer, source_base, alternate):
     recipe = value(source_layer, 'recipe', None)
     parsed = parse_direct(recipe, source_base)
     if parsed:
-        return alternate + '+' + '+'.join(parsed[1:]), recipe
+        # An unquoted underscore is ambiguous in Legacy syntax. Only
+        # migrate recognized stacked marks; do not reinterpret arbitrary joins.
+        for raw, name in zip(recipe.split('+'), parsed):
+            if '_' in name and not raw.startswith("'") and not _is_stack_name(name):
+                return None, None
+        return direct_recipe([alternate] + parsed[1:]), recipe
     return None, None
 
 
@@ -559,7 +575,7 @@ def _verified_alias_recipe(target_layer, old, proposed, alt):
     if not components or components.count(alt) != 1 or len(components) < 2:
         return False
     other_parts = [x for x in components if x != alt]
-    return all(any(_same_mark_alias(mark, part) for part in other_parts)
+    return direct_stack_verified(target_layer, proposed, alt) and all(any(_same_mark_alias(mark, part) for part in other_parts)
                for mark in after[1:])
 
 
@@ -589,6 +605,37 @@ def _mark_identity(token):
     return None
 
 
+def _is_stack_name(name):
+    role = _mark_identity(name)
+    return bool(role and len(role) == 2 and role[0] in STACKED_ACCENTS and role[1] in STACKED_TONES)
+
+
+def direct_stack_verified(ly, recipe, base):
+    """Check direct references for stacked marks, not nested descendants."""
+    tokens = parse_direct(recipe, base)
+    if not tokens or not any(_is_stack_name(t) for t in tokens[1:]):
+        return True
+    parts = []
+    def walk(shape, depth):
+        if depth > 10:
+            raise RuntimeError('Component nesting exceeded')
+        if value(shape, 'isComponent', False):
+            name = value(value(shape, 'shapeData', None), 'componentGlyph', None)
+            if not name:
+                raise RuntimeError('Missing component reference')
+            parts.append(str(name))
+            return
+        if value(shape, 'isComposite', False):
+            for child in value(shape, 'includesList', ()) or ():
+                walk(child, depth + 1)
+    try:
+        for shape in ly.shapes:
+            walk(shape, 0)
+        return parts == tokens
+    except Exception:
+        return False
+
+
 def _mark_roles(tokens):
     roles = []
     for token in tokens:
@@ -610,6 +657,12 @@ def _can_update_recipe(ly, proposed, base):
     before, after = parse_direct(old, base), parse_direct(proposed, base)
     if old == proposed or not before or not after:
         return False
+    # Offer a quote-only repair for the old stacked-mark bug, but only
+    # for Auto Layers, never for manually edited artwork.
+    if (before == after and direct_recipe(after) == proposed and
+            any(_is_stack_name(t) and '_' in t for t in after[1:]) and
+            old != direct_recipe(before)):
+        return bool(value(ly, 'autoLayer', False))
     roles = _mark_roles(before[1:])
     return bool(roles and roles == _mark_roles(after[1:]) and
                 any('.' in token for token in before[1:] + after[1:]))
@@ -633,7 +686,7 @@ def master_state(target_layer, proposed, source, alt, allow_source_link):
         return 'FILL_BLANK', ''
     old = str(value(target_layer, 'recipe', '') or '')
     comp = refs(target_layer)
-    if old == proposed and bool(value(target_layer, 'autoLayer', False)) and comp and comp.count(alt) == 1 and len(comp) >= 2:
+    if old == proposed and bool(value(target_layer, 'autoLayer', False)) and comp and comp.count(alt) == 1 and len(comp) >= 2 and direct_stack_verified(target_layer, proposed, alt):
         return 'MATCHING', ''
     if old != proposed and _verified_alias_recipe(target_layer, old, proposed, alt):
         return 'MATCHING', 'mark aliases equivalent; existing working recipe preserved'
@@ -1030,7 +1083,8 @@ def _build_one(fl, doc_identity, glyph_name, master_name, recipe, expected_base)
     if (built not in (True, 1) or new_layer is None or
         str(value(new_layer, 'recipe', '') or '') != recipe or
         not bool(value(new_layer, 'autoLayer', False)) or
-        components is None or components.count(expected_base) != 1 or len(components) < 2):
+        components is None or components.count(expected_base) != 1 or len(components) < 2 or
+        not direct_stack_verified(new_layer, recipe, expected_base)):
         raise RuntimeError('buildAuto/readback unsuccessful: %s [%s] recipe=%s refs=%r' %
                            (glyph_name, master_name, recipe, components))
     return components
@@ -1122,7 +1176,8 @@ def _base_layer_verified(ly, recipe, expected_base):
     if str(value(ly, 'recipe', '') or '') != recipe:
         return False
     components = refs(ly)
-    return bool(components and components.count(expected_base) == 1 and len(components) >= 2)
+    return bool(components and components.count(expected_base) == 1 and len(components) >= 2
+                and direct_stack_verified(ly, recipe, expected_base))
 
 
 def _build_base_layer(doc_identity, name, master, recipe, expected_base):
@@ -1312,7 +1367,8 @@ def gui_apply(preview, selected_targets=None):
                     got = layer(glyph(pkg, target), m)
                     got_refs = refs(got)
                     if (value(got, 'recipe', '') != r['proposals'][m] or
-                        not got_refs or got_refs.count(r['alt']) != 1 or len(got_refs) < 2):
+                        not got_refs or got_refs.count(r['alt']) != 1 or len(got_refs) < 2 or
+                        not direct_stack_verified(got, r['proposals'][m], r['alt'])):
                         raise RuntimeError('Source link readback failed: ' + target)
                 else:
                     _build_one(fl, preview['font_identity'], target, m, r['proposals'][m], r['alt'])
@@ -1328,7 +1384,8 @@ def gui_apply(preview, selected_targets=None):
                     ok = master_state(tl, r['proposals'][m], source, r['alt'], False)[0] == 'MATCHING'
                 else:
                     ok = (value(tl, 'recipe', '') == r['proposals'][m] and bool(got) and
-                          got.count(r['alt']) == 1 and len(got) >= 2)
+                          got.count(r['alt']) == 1 and len(got) >= 2 and
+                          direct_stack_verified(tl, r['proposals'][m], r['alt']))
                 if not ok:
                     raise RuntimeError('Final target readback failed: %s [%s]' % (target, m))
             passed += 1

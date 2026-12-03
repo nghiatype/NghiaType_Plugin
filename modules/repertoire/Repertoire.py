@@ -37,10 +37,14 @@ MARK_NONSPACING = {cp for cp in ({cp for _, _, points in LANGUAGES.values() for 
 MARK_PROFILE = 'NT_MARK_NONSPACING'
 MARK_LABEL = 'Mark Nonspacing'
 STACKED_PROFILE = 'NT_STACKED_MARKS'
-STACKED_NAMES = {base + "_" + tone + suffix
-                 for base in ('circumflexcomb', 'brevecomb')
-                 for tone in ('gravecomb', 'acutecomb', 'tildecomb', 'hookabovecomb')
-                 for suffix in ('', '.case')}
+# One logical slot per design; both spellings count toward coverage.
+# New missing slots default to the native alias-compatible spelling.
+STACKED_ALIASES = {base + tone + suffix: base + '_' + tone + suffix
+                   for base in ('circumflexcomb', 'brevecomb')
+                   for tone in ('gravecomb', 'acutecomb', 'tildecomb', 'hookabovecomb')
+                   for suffix in ('', '.case')}
+STACKED_NAMES = set(STACKED_ALIASES)
+STACKED_INVENTORY_NAMES = STACKED_NAMES | set(STACKED_ALIASES.values())
 MARK_PROFILES = {MARK_PROFILE: (MARK_LABEL, 'Mn', MARK_NONSPACING),
                  STACKED_PROFILE: ('Stacked Marks', 'Unencoded', STACKED_NAMES)}
 COVERAGE_PROFILES = dict(LANGUAGES, **MARK_PROFILES)
@@ -76,7 +80,7 @@ def scan(master, include_stacked=False):
         except Exception as exc:
             failures.append('%s: %s' % (name, type(exc).__name__))
             continue
-        if not points and not (include_stacked and name in STACKED_NAMES):
+        if not points and not (include_stacked and name in STACKED_INVENTORY_NAMES):
             continue
         g = glyph_engine.glyph(pkg, name)
         ly = glyph_engine.layer(g, master)
@@ -90,7 +94,7 @@ def scan(master, include_stacked=False):
                 width = glyph_engine.value(ly, 'advanceWidth', None)
             except Exception:
                 pass
-        if include_stacked and name in STACKED_NAMES:
+        if include_stacked and name in STACKED_INVENTORY_NAMES:
             # Existing artwork is protected; a nonzero or unreadable advance
             # is not a completed nonspacing stack. Do not offer overwrite.
             if status == 'Present':
@@ -112,6 +116,12 @@ def scan(master, include_stacked=False):
 
 def entry(cp, inventory):
     names=inventory.get(cp,[])
+    if cp in STACKED_ALIASES:
+        names = list(names) + list(inventory.get(STACKED_ALIASES[cp], []))
+        # An existing usable drawing wins. Reuse an empty existing slot before
+        # proposing a new name; never create the other spelling just for coverage.
+        if names:
+            return min(names, key=lambda item: {'Present':0, 'Empty':1, 'Unknown':2}.get(item[1],3))
     if not names: return (cp if isinstance(cp,str) else name_for(cp)), 'Missing'
     # Never report empty or unknown as complete; choose a populated encoding first.
     return next((p for p in names if p[1]=='Present'),names[0])

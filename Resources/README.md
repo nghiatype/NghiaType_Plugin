@@ -1,10 +1,10 @@
-# NghiaType FontLab Resources — 2.1.0
+# NghiaType FontLab Resources — 2.1.3
 
 Standalone resources for Latin and Vietnamese type design. No scripts or plugin required.
 
 ## Unified encoding (RC1)
 
-`Encoding/NghiaType.enc` replaces the four earlier NghiaType presets. It contains 1279 unique glyph names. It preserves the Vietnamese preset order (marks, numerals, BHN-style letter families), completes the Vietnamese coverage profile, then adds remaining Latin, Cyrillic and Greek glyphs from the current Google-derived profiles, GF Latin sets and shared recipe repertoire. The original BHN inventory is included; no BHN files are modified. `nbspace` replaces the legacy `nonbreakingspace` spelling. Both `dotbelow` and `dotbelowcomb` are retained deliberately for legacy/native naming compatibility. The encoding is name-based, so fonts with alternative production names may not fill every named cell. It does not create glyphs, rename glyphs, change cmap or guarantee shaping.
+`Encoding/NghiaType.enc` replaces the four earlier NghiaType presets. It contains 1295 unique glyph names. It preserves the Vietnamese preset order (marks, numerals, BHN-style letter families), completes the Vietnamese coverage profile, then adds remaining Latin, Cyrillic and Greek glyphs from the current Google-derived profiles, GF Latin sets and shared recipe repertoire. The original BHN inventory is included; no BHN files are modified. `nbspace` replaces the legacy `nonbreakingspace` spelling. Both `dotbelow` and `dotbelowcomb` are retained deliberately for legacy/native naming compatibility. The encoding is name-based, so fonts with alternative production names may not fill every named cell. It does not create glyphs, rename glyphs, change cmap or guarantee shaping.
 
 ## Install encoding
 
@@ -16,7 +16,7 @@ Standalone resources for Latin and Vietnamese type design. No scripts or plugin 
 
 The public archive does not include the full FontLab-derived `alias.dat`. Keep your existing FontLab alias file; the plugin does not install or replace it. The optional 26-line Latin Correction is supplied separately below. Native FontLab recipe availability may vary with your local alias configuration.
 
-The 16 unencoded Vietnamese stacked mark names now use an underscore (e.g. `brevecomb_acutecomb`, `brevecomb_acutecomb.case`). The plugin creates these new names, does not rename existing glyphs, and accepts legacy combined names when composing letters. The encoding is the supplied 1279-name file. Width enforcement is unchanged from StackedWidth and still requires actual FL8/FL9 testing.
+The encoding lists both joined and underscore-separated spellings for 16 unencoded Vietnamese stacked mark designs (32 names including `.case` variants). The plugin accepts either spelling, creates joined names for new missing marks, and quotes underscore-containing component names in direct recipes. Stacked Marks coverage requires only one spelling per design. Existing glyphs are not renamed. For native alias recipes, use joined names with the corresponding local glyphs (e.g. `A+brevecombacutecomb.case`). The designer confirmed a native joined-name recipe and a plugin underscore-name recipe in FontLab 8; this does not establish compatibility for every recipe or FontLab version.
 
 
 If you already installed the tested NghiaType Alias Latin Correction, no alias changes are necessary. Keep Vietnamese Pilot 4 Legacy and existing designer recipes intact.
@@ -27,7 +27,7 @@ Use your existing Action Set for zero advance width and disabling AutoLayer on c
 
 ## Validation
 
-Static validation: unified encoding covers all current profile and GF Latin codepoints through the supplied name mapping; unique glyph names; all legacy preset names retained except the normalized NBSP alias. 26 alias additions, no removed original lines. Latin Correction tested by the designer on FL8; FL9 expected to behave similarly but not independently verified. The unified encoding has not been tested in FontLab yet. The full designer-supplied alias is excluded from the public release. The package without that file has been checked offline; native composite creation with the default FontLab alias has not been independently verified.
+Static validation: unified encoding covers all current profile and GF Latin codepoints through the supplied name mapping; unique glyph names; all legacy preset names retained except the normalized NBSP alias. 26 alias additions, no removed original lines. Latin Correction tested by the designer on FL8; FL9 expected to behave similarly but not independently verified. The designer has used the updated encoding in FontLab; exhaustive native recipe and coverage testing remains incomplete. The full designer-supplied alias is excluded from the public release. The package without that file has been checked offline; native composite creation with the default FontLab alias has not been independently verified.
 
 ### Language Coverage profile (RC1)
 The plugin uses the original 38 starter alphabets, with common digits, punctuation, space/NBSP, canonical combining marks and selected currency signs. Vietnamese exemplars were checked against [GF Languages vi_Latn](https://github.com/googlefonts/lang/blob/main/Lib/gflanguages/data/languages/vi_Latn.textproto); U+20AB is an explicit NghiaType requirement. The other languages are not verified against the complete GF/CLDR exemplar data. This is character coverage, not shaping or Google Fonts certification. This historical profile is superseded by the Google-derived coverage data. The historical public-resource policy excludes vendor naming/alias source files.

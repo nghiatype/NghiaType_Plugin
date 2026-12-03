@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""FL8 test-COPY-only OT kern membership writer with immediate readback.
+"""FL8 guarded OT kern membership writer with immediate readback.
 
 No FontLab import or GUI dependency. The V1 feature reader/writer is injected.
 This module never compiles a feature or saves the font. A separate original
@@ -79,12 +79,11 @@ def guarded_write_to_copy(
         or preflight.get("source_mode") != "LIVE_CROSSCHECK_SNAPSHOT"
         or preflight.get("fontlab_major") != 8
     ):
-        raise WriteBlocked("PREFLIGHT_NOT_APPROVED_FOR_TEST_COPY")
+        raise WriteBlocked("PREFLIGHT_NOT_APPROVED")
 
     if (not active_font_path or active_font_path != expected_font_path
-            or "copy" not in ntpath.basename(active_font_path).lower()
             or not os.path.isfile(active_font_path)):
-        raise WriteBlocked("ACTIVE_SAVED_TEST_COPY_REQUIRED")
+        raise WriteBlocked("ACTIVE_SAVED_FONT_REQUIRED")
     if (not active_master or active_master != expected_master
             or master_count != 1):
         raise WriteBlocked("SINGLE_ORIGINAL_MASTER_REQUIRED")
@@ -224,7 +223,7 @@ def render_writer_result(result):
         lines.append("Write/readback issue: " + result["failure"])
         lines.append("Rollback exact: " + str(result["rollback_exact"]))
     if result["status"] == "READBACK_PASS_NOT_SAVED_OR_COMPILED":
-        lines.append("NEXT: Save the disposable COPY manually, close and reopen it.")
+        lines.append("NEXT: Save the font manually, close and reopen it.")
         lines.append("Do NOT click Play/Create kern before reopen verification.")
         lines.append("After reopening, Cross-check Native/OT; 0 DIFFERENT is required.")
     else:

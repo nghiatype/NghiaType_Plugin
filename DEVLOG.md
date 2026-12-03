@@ -4,6 +4,48 @@ This document preserves the historical development record, from Vietnamese Kerni
 
 Tài liệu giữ nguyên lịch sử phát triển từ Vietnamese Kerning Assistant đến plugin đa module hiện tại. Các ghi chú Alpha/Beta phản ánh từng giai đoạn, không nhất thiết là hành vi của bản hiện hành.
 
+## 03 December 2026 — NghiaType Plugin 2.1.3
+
+**Patch release — Vietnamese stacked-mark compatibility and kerning filename requirements. / Bản cập nhật — tương thích dấu kép tiếng Việt và bỏ yêu cầu tên file kerning.**
+
+### English
+
+- Support both joined and underscore-separated Vietnamese stacked mark names in Accent Composer and Language Coverage. Quote literal underscore-containing component names in direct recipes, including suffix variants; retain direct component readback and existing artwork protection.
+- Update NghiaType.enc to 1,295 unique names, including both spellings for 16 stacked-mark designs (32 names). Coverage counts either spelling; new missing marks use joined names. No new single-mark `.case` set is added.
+- Remove the literal `copy` filename requirement in Kern Sync Native and OpenType workflows. Retain saved-font, confirmation, backup and readback checks; Native writing remains locked on FontLab 9 when the required API is unavailable. No automatic font save or compile.
+- Keep the Variable Check, UI, update checker and other functionality of the Kerning Filename Fix snapshot unchanged. The full local FontLab-derived alias.dat remains excluded from the public package.
+- Designer-reported FontLab checks confirmed native joined-name construction and plugin underscore-name construction. The final filename-guard changes have not been verified in a live FontLab session in this packaging turn. Offline: 276 tests passed; 72 Python files compiled.
+- Release tag: `v2.1.3`; asset: `NghiaTypePlugin-2.1.3.7z`.
+
+### Tiếng Việt
+
+- Hỗ trợ tên dấu kép tiếng Việt viết liền và có dấu gạch dưới trong Accent Composer và Language Coverage. Thêm nháy đơn cho tên component chứa dấu gạch dưới khi gán recipe trực tiếp, bao gồm hậu tố; giữ kiểm tra component và bảo vệ artwork có sẵn.
+- Cập nhật NghiaType.enc thành 1.295 tên glyph không trùng, gồm hai cách đặt tên cho 16 thiết kế dấu kép (32 tên). Coverage chỉ cần một kiểu tên; dấu mới còn thiếu dùng tên viết liền. Không bổ sung nhóm dấu đơn `.case` mới.
+- Bỏ điều kiện tên file phải chứa `copy` trong Kern Sync Native và OpenType. Giữ yêu cầu font đã lưu, xác nhận, sao lưu và kiểm tra đọc lại; không mở khóa ghi Native trên FontLab 9 khi thiếu API. Không tự lưu hay compile font.
+- Giữ nguyên Variable Check, UI, Update Checker và chức năng của snapshot Kerning Filename Fix. Không đóng gói toàn bộ alias.dat cá nhân có nguồn gốc từ FontLab.
+- Designer xác nhận recipe native tên viết liền và recipe plugin tên có gạch dưới hoạt động trong FontLab. Chưa kiểm chứng runtime FontLab cho thay đổi điều kiện tên file ở lượt đóng gói này. Offline: 276 unit test đạt, 72 file Python hợp lệ.
+- Tag phát hành: `v2.1.3`; gói tải: `NghiaTypePlugin-2.1.3.7z`.
+
+## 02 December 2026 — Kerning filename fix (test)
+
+- Remove the `copy` filename marker from Native and OpenType kerning guards, including legacy script entry points. Saved-file, exact font/master/selection, confirmation, backup, FontLab 8 and readback checks remain. No automatic font save or compile.
+- Bỏ yêu cầu tên file chứa `copy` trong Kern Sync; giữ kiểm tra font đã lưu, master, lựa chọn, xác nhận, sao lưu và đọc lại. Không mở khóa ghi Native trên FontLab 9. Giữ nguyên Dual Recipe Test và encoding.
+- FontLab runtime verification pending.
+
+## 02 December 2026 — 2.1.2 dual stacked-mark naming (local test)
+
+- Keep both spellings of the 16 unencoded stacked marks in NghiaType.enc (32 names). Stacked Marks coverage counts either spelling, reuses existing slots and defaults to joined names for new missing marks. NativeBuild recognizes both spellings and retains the existing zero-width checks. Direct recipe construction quotes underscore-containing references and checks direct stacked components for both naming conventions. If both populated spellings are available, the letter recipe generators retain their existing underscore-first priority within a suffix.
+- Encoding chứa cả hai kiểu tên cho 16 dấu kép (32 tên); Coverage chỉ yêu cầu một kiểu tên cho mỗi dấu, dùng lại glyph đã có và tạo tên viết liền khi chưa có cả hai. Giữ kiểm tra width 0, thêm nháy đơn khi tham chiếu tên có gạch dưới, kiểm tra component trực tiếp cho cả hai kiểu. Không đổi tên hoặc ghi đè artwork hiện có. File alias.dat cá nhân được sửa và cung cấp riêng, không đóng gói vào plugin.
+- Offline: 269 tests passed; FontLab runtime verification pending. Public version remains 2.1.2.
+
+## 02 December 2026 — 2.1.2 recipe fix (local test)
+
+- Accent Composer and Language Coverage now quote literal stacked-mark glyph names containing underscores in Legacy recipes, including `.case` and custom suffixes. Quoted source recipes remain readable when remapping alternates. Existing suffix selection and fallback priorities are unchanged.
+- Verify direct stacked-mark references after builds. Accent Composer can offer an explicit repair for affected Auto Layers; Language Coverage continues to preserve populated layers. The local FontLab alias.dat remains user-managed and is not included or overwritten.
+- Accent Composer và Language Coverage thêm nháy đơn cho tên glyph dấu kép chứa dấu gạch dưới trong recipe Legacy, bao gồm `.case` và hậu tố tùy chỉnh. Đọc được recipe có nháy đơn khi tạo alternate. Giữ nguyên tùy chọn hậu tố và thứ tự fallback.
+- Kiểm tra component trực tiếp sau khi dựng. Accent Composer có thể đề xuất sửa Auto Layer bị ảnh hưởng khi người dùng chọn Apply; Language Coverage vẫn giữ layer có artwork. Không đóng gói hay ghi đè alias.dat của FontLab.
+- Offline: 266 unit tests passed (including 48 recipe cases per generator in subtests). FontLab runtime still needs verification. Public version unchanged until tested.
+
 ## 01 December 2026 — NghiaType Plugin 2.1.2
 
 **Patch release — Sparse master previews, responsiveness and workspace availability. / Bản cập nhật — xem trước Sparse Masters, hiệu năng và trạng thái module.**

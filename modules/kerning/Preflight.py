@@ -67,11 +67,9 @@ def prepare_ot_preflight(
     if fontlab_major != 8:
         blockers.append("FONTLAB_8_ONLY")
     if not original_font_path or not live_font_path:
-        blockers.append("SAVED_TEST_COPY_REQUIRED")
-    elif "copy" not in ntpath.basename(live_font_path).lower():
-        blockers.append("COPY_FILENAME_MARKER_MISSING")
+        blockers.append("SAVED_FONT_REQUIRED")
     if not saved_copy_exists:
-        blockers.append("COPY_FILE_NOT_FOUND_ON_DISK")
+        blockers.append("FONT_FILE_NOT_FOUND_ON_DISK")
     if original_font_path != live_font_path:
         blockers.append("ACTIVE_FONT_CHANGED")
     if not original_master or original_master != live_master:
@@ -199,7 +197,7 @@ def render_preflight_report(report):
         "Selected: %d additions in %d OpenType classes" % (
             report["selected_memberships"], report["changed_classes"]
         ),
-        ("FL8 COPY test writer: confirmation required; no automatic write."
+        ("FL8 writer: confirmation required; no automatic write."
          if report["ready_for_writer_integration_test"]
          else "Writer BLOCKED until preflight passes."),
         "Preflight did not modify the font. No compile, no backup file, no Save.",

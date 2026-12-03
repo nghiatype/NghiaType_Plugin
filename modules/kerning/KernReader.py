@@ -11,7 +11,7 @@ FontLab Classes-panel kerning groups. It edits class declarations already
 present in the OpenType "kern" feature.
 
 Before applying:
-  1. Save As a disposable COPY of the font, with "copy" in its FILENAME.
+  1. Save the font and keep a backup; no special filename is required.
   2. Run with APPLY_CHANGES=False and inspect the report.
   3. Set APPLY_CHANGES=True and I_CONFIRM_TEST_COPY=True.
   4. If name-only detection was used, inspect those glyphs and explicitly set
@@ -55,7 +55,6 @@ from collections import defaultdict
 APPLY_CHANGES = False
 I_CONFIRM_TEST_COPY = False
 ALLOW_NAME_ONLY_APPLY = False
-COPY_FILENAME_MARKER = "copy"
 OUTPUT_FOLDER = os.path.join(os.path.expanduser("~"), "FontLab_Kerning_Assistant")
 # ---------------------------------------------------------------------------
 
@@ -553,8 +552,8 @@ def main():
     reasons = []
     if not I_CONFIRM_TEST_COPY:
         reasons.append("I_CONFIRM_TEST_COPY is False")
-    if not font_path or COPY_FILENAME_MARKER.lower() not in ntpath.basename(font_path).lower():
-        reasons.append("Font FILENAME does not contain '%s'" % COPY_FILENAME_MARKER)
+    if not font_path or not os.path.isfile(font_path):
+        reasons.append("Save the active font on disk before applying")
     if name_only and not ALLOW_NAME_ONLY_APPLY:
         reasons.append("Name-only glyphs require ALLOW_NAME_ONLY_APPLY=True")
     if not changes:

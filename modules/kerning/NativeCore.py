@@ -31,6 +31,7 @@ from __future__ import print_function
 import hashlib
 import json
 import ntpath
+import os
 import re
 import unicodedata
 from collections import defaultdict
@@ -499,8 +500,8 @@ def main():
     if not I_CONFIRM_TEST_COPY:
         print("STOP: I_CONFIRM_TEST_COPY must be True")
         return
-    if not filename or "copy" not in filename.casefold():
-        print("STOP: filename must contain 'copy' (saved disposable test font)")
+    if not filename or not os.path.isfile(path):
+        print("STOP: save the active font on disk before applying")
         return
     if filename != EXPECTED_COPY_FILENAME:
         print("STOP: EXPECTED_COPY_FILENAME must exactly match the active file")

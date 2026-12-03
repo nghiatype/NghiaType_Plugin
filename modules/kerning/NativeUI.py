@@ -246,16 +246,16 @@ def apply_blockers(core, snap, preview, major, filename_text, master_text, confi
     filename = ntpath.basename(snap["font_path"])
     if major != 8:
         blockers.append("Native writer disabled: only verified FontLab 8 is supported.")
-    if not filename or "copy" not in filename.casefold():
-        blockers.append("The saved test filename MUST contain 'copy'.")
+    if not filename or not os.path.isfile(snap["font_path"]):
+        blockers.append("Save the font on disk before adding glyphs.")
     if not filename_text or filename_text != filename:
-        blockers.append("Typed copy filename must match exactly.")
+        blockers.append("Active filename must match exactly.")
     if not master_text or master_text != snap["master"]:
         blockers.append("Typed master name must match exactly.")
     if snap["master_count"] != 1:
         blockers.append("Only verified single-master fonts may be modified.")
     if not confirmed:
-        blockers.append("Confirm you are working on a disposable test copy.")
+        blockers.append("Confirm the selected changes and that you have a backup.")
     if snap["issues"] or preview["issues"] or snap["blocked"]:
         blockers.append("Global conflicts or scan/selection issues block ALL Apply.")
     if preview["name_only"]:
