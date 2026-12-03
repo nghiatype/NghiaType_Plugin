@@ -350,7 +350,7 @@ def create_tab(host, fl, QtCore, Q):
         apply_btn.setEnabled(False); state['preview']=None
         try:
             results=engine.apply(fl,host.repertoire_context()['master'],p,chosen); passed=sum(x.endswith(' PASS') for x in results); failed=len(results)-passed
-            table.clear(); update_selected(); report.setPlainText('\n'.join(results)); report.show(); print('NghiaType Metrics & Anchors\n'+'\n'.join(results)); notify(_nt_tr('%d verified \u00b7 %d to review')%(passed,failed),_nt_tr('Scan again to inspect the current values. No automatic Save.'),'warning' if failed else 'success')
+            table.clear(); update_selected(); report.setPlainText('\n'.join(results)); report.show(); notify(_nt_tr('%d verified \u00b7 %d to review')%(passed,failed),_nt_tr('Scan again to inspect the current values. No automatic Save.'),'warning' if failed else 'success')
             host.record_event('Metrics & Anchors','Apply','Review' if failed else 'Verified','%d verified; %d to review'%(passed,failed),'\n'.join(results))
         except Exception as exc:
             table.clear(); update_selected(); host.record_event('Metrics & Anchors','Apply','Review',str(exc)); notify(_nt_tr('Apply needs review'),str(exc),'warning')

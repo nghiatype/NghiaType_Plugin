@@ -4,6 +4,30 @@ This document preserves the historical development record, from Vietnamese Kerni
 
 Tài liệu giữ nguyên lịch sử phát triển từ Vietnamese Kerning Assistant đến plugin đa module hiện tại. Các ghi chú Alpha/Beta phản ánh từng giai đoạn, không nhất thiết là hành vi của bản hiện hành.
 
+## 03 December 2026 — NghiaType Plugin 2.1.4
+
+**Patch release — Independent anchor copies. / Bản sửa lỗi — sao chép anchor độc lập.**
+
+### English
+
+- Metrics & Anchors creates a fresh native anchor from the resolved coordinates and name rather than using the native pin copy constructor. Preserve anchor/cloud/mark flags and protect existing destination anchors. Dynamic positions remain copied as resolved coordinates. Verify source anchors after Apply.
+- The designer confirmed the corrected Copy Anchor workflow: editing another glyph no longer reverts copied anchors, Alt-duplicated anchors can be renamed, and the final save/reopen check was reported OK. The underlying native identity/history mechanism remains unverified.
+- Remove the redundant Metrics & Anchors Apply result print to FontLab Output. Retain the in-plugin report, notifications and Reports & Logs entries.
+- Existing anchors copied with earlier builds are not automatically repaired. No automatic font save, no changes to the tested anchor engine, encoding, other modules or design system in this release promotion.
+- Offline: 279 unit tests passed; 73 Python source files compiled. Release tag: `v2.1.4`; asset: `NghiaTypePlugin-2.1.4.7z`.
+
+### Tiếng Việt
+
+- Copy Anchor tạo đối tượng anchor mới từ tên và tọa độ thực tế, không sao chép toàn bộ đối tượng native. Giữ các cờ anchor/cloud/mark, bảo vệ anchor đích có sẵn, sao chép vị trí động dưới dạng tọa độ và kiểm tra anchor nguồn sau Apply.
+- Người dùng xác nhận không còn hiện tượng anchor trở về vị trí cũ khi chỉnh glyph khác, có thể đổi tên anchor nhân đôi bằng Alt và báo kiểm tra lưu/mở lại OK. Nguyên nhân định danh/lịch sử nội bộ của FontLab chưa được xác minh trực tiếp.
+- Bỏ dòng in kết quả Apply của Metrics & Anchors ra FontLab Output; giữ báo cáo, thông báo trong plugin và Reports & Logs.
+- Không tự sửa anchor được copy từ bản cũ, không tự lưu font, không thay đổi engine anchor đã test, encoding, các module khác hay design system.
+
+## 03 December 2026 — Anchor independence test (local, 2.1.3)
+
+- Designer reports copied anchors reverting when editing another glyph and inability to rename Alt-duplicated anchors. Avoid the native flPinPoint copy constructor for every anchor; allocate from a fresh QPointF and retain the name, resolved coordinates and existing anchor/cloud/mark settings. Dynamic source bindings remain detached. Verify source anchors after Apply. Existing destination names remain protected; no automatic repair of previously copied anchors. Native identity/history involvement is a hypothesis, pending FontLab runtime verification.
+- Tạo anchor mới từ tọa độ và tên thay vì sao chép toàn bộ đối tượng native. Không tự sửa anchor đã tạo trước đó; cần test chỉnh, nhân đôi, đổi tên và lưu/mở lại trong FontLab.
+
 ## 03 December 2026 — NghiaType Plugin 2.1.3
 
 **Patch release — Vietnamese stacked-mark compatibility and kerning filename requirements. / Bản cập nhật — tương thích dấu kép tiếng Việt và bỏ yêu cầu tên file kerning.**

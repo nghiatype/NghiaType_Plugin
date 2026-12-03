@@ -91,16 +91,17 @@ def anchor_copy_matches(actual, expected):
 
 
 def prepare_anchor(fl, name, original):
-    """Construct a detached pin before changing any destination layer."""
-    pin, v=original
-    if dynamic_anchor(v):
-        from PythonQt.QtCore import QPointF
-        a=fl.flPinPoint(QPointF(float(v[0]), float(v[1])))
-        a.name=name
-        for key, value in zip(('anchor','cloudEnabled','markEnabled'), (v[6],v[4],v[5])):
-            if value is not None: setattr(a,key,value)
-    else:
-        a=fl.flPinPoint(pin)
+    """Create a fresh free-position anchor from resolved scalar data only.
+
+    Do not use the flPinPoint copy constructor: copied native identity or
+    history may interfere with editing anchors on independent glyphs.
+    """
+    from PythonQt.QtCore import QPointF
+    _, v=original
+    a=fl.flPinPoint(QPointF(float(v[0]), float(v[1])))
+    a.name=name
+    for key, value in zip(('anchor','cloudEnabled','markEnabled'), (v[6],v[4],v[5])):
+        if value is not None: setattr(a,key,value)
     return a
 
 
@@ -242,6 +243,8 @@ def apply(fl, master, preview, selected=None):
             if live['mode']=='Anchors':
                 ok=all(n in after['anchors'] and anchor_copy_matches(after['anchors'][n],row['source']['anchors'][n]) for n in row['pending'])
                 ok=ok and all(after['anchors'].get(n)==v for n,v in row['before']['anchors'].items())
+                # Verify that adding destination pins did not alter source anchors.
+                ok=ok and snapshot(src)['anchors']==row['source']['anchors']
                 if row['before']['auto']:
                     ok=ok and not after['auto'] and component_refs(dest)==row['auto_refs']
                     ok=ok and all(same(a,b) for a,b in zip(after['metrics'],row['before']['metrics']))

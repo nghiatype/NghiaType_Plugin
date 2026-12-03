@@ -1,4 +1,4 @@
-# NghiaType FontLab Resources — 2.1.3
+# NghiaType FontLab Resources — 2.1.4
 
 Standalone resources for Latin and Vietnamese type design. No scripts or plugin required.
 
