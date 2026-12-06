@@ -255,12 +255,48 @@ def _stacked_letter_recipe(pkg, cp, master, read, engine):
     return None
 
 
+def _dotless_letter_recipe(pkg, cp, master, read, engine):
+    # None = not a dotless compound; empty string = required artwork missing.
+    if cp is None:
+        return None
+    parts = ud.normalize('NFD', chr(cp))
+    if len(parts) < 2 or parts[0] not in engine.DOTLESS_ALIASES:
+        return None
+    roles = [engine.latin.MARK_NAMES.get(c) or engine.COMBINING_NAMES.get(c) for c in parts[1:]]
+    if not set(roles) & engine.ABOVE_DOT_MARKS:
+        return None
+    if not all(roles) or len(roles) > 2:
+        return ''
+    def ready(names):
+        result = set()
+        for name in names:
+            g = _lookup(pkg.findName(name), read)
+            if g is not None and _name(g, read) == name:
+                ly = engine.layer(g, master)
+                if ly is not None and _art(ly, read):
+                    result.add(name)
+        return result
+    bases = ready(engine.DOTLESS_ALIASES[parts[0]])
+    marks = [ready(engine.MARKS[role]) for role in roles]
+    if not bases or not all(marks):
+        return ''
+    inv = bases.union(*marks)
+    return engine.make_recipe(parts[0], roles[0], roles[1] if len(roles) > 1 else '', inv)
+
+
 def _try_build(fl, pkg, name, cp, master, ly, read, engine):
     # Only new/empty layers reach this writer. Other recipes still use FontLab.
     old = str(read(ly, 'recipe', '') or '')
+    dotless = _dotless_letter_recipe(pkg, cp, master, read, engine)
+    if dotless == '':
+        # No dotted-i native fallback; leave blank and retry when sources exist.
+        return False
     recipe = _stacked_letter_recipe(pkg, cp, master, read, engine)
     expected = None
-    if recipe and (not old or old == recipe.replace("'", '') or old == recipe):
+    if dotless is not None:
+        ly.recipe = dotless
+        expected = dotless
+    elif recipe and (not old or old == recipe.replace("'", '') or old == recipe):
         ly.recipe = recipe
         expected = recipe
     elif cp is not None:
@@ -276,7 +312,7 @@ def _try_build(fl, pkg, name, cp, master, ly, read, engine):
                 ly.recipe = expected
     ly.autoLayer = True
     built = ly.buildAuto()
-    if built not in (True, 1) and not _art(ly, read) and not str(read(ly, 'recipe', '') or ''):
+    if dotless is None and built not in (True, 1) and not _art(ly, read) and not str(read(ly, 'recipe', '') or ''):
         # FontLab recipe syntax accepts a glyph name for its built-in recipe.
         # Only try it if the default resolver returns usable data.
         try:
@@ -291,7 +327,7 @@ def _try_build(fl, pkg, name, cp, master, ly, read, engine):
         # Verify that a quoted stacked mark was not expanded into two marks.
         if expected and (str(read(ly, 'recipe', '') or '') != expected or
                          not engine.direct_stack_verified(ly, expected, expected.split('+', 1)[0])):
-            raise RuntimeError('Stacked letter component readback mismatch: ' + expected)
+            raise RuntimeError('Explicit letter component readback mismatch: ' + expected)
         # Reject self-references and unresolved/empty component dependencies.
         refs = engine.refs(ly)
         if refs is None: return False

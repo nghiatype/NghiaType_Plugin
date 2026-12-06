@@ -244,5 +244,9 @@ def compare_kerning(native_groups, ot_classes, ot_roles, parse_issues=()):
         "unmatched_ot_classes": sorted(unmatched_ot, key=_sort_key),
         "uncovered_ot_sides": uncovered_ot_sides,
         "parse_issues": list(parse_issues),
+        # Include even unmapped OT classes for same-side conflict checks.
+        "ot_inventory": {name: {"members": list(members),
+                                "roles": sorted(roles.get(name, ()))}
+                         for name, members in ot.items()},
         "rows": rows,
     }

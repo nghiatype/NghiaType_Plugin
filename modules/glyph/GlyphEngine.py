@@ -439,7 +439,44 @@ def direct_recipe(names):
     return '+'.join("'" + name + "'" if '_' in name else name for name in names)
 
 
-def make_recipe(base, accent, tone, inv, tone_style='auto', auto_horn=True):
+# Canonically decomposed Latin i/j accents above the letter replace its dot.
+DOTLESS_ALIASES = {'i': ('dotlessi', 'idotless', 'uni0131', 'u0131'),
+                   'j': ('dotlessj', 'jdotless', 'uni0237', 'u0237')}
+DOTTED_ALIASES = {'i': ('i', 'uni0069', 'u0069'), 'j': ('j', 'uni006A', 'uni006a', 'u006A', 'u006a')}
+ABOVE_DOT_MARKS = frozenset(('grave', 'acute', 'circumflex', 'tilde', 'macron', 'breve',
+                             'dotaccent', 'dieresis', 'hoi', 'ring', 'hungarumlaut', 'caron',
+                             'doublegrave', 'invertedbreve'))
+
+
+def dotless_letter(base):
+    stem = base.split('.', 1)[0]
+    return next((letter for letter, names in DOTLESS_ALIASES.items() if stem in names), '')
+
+
+def recipe_base_for(base, accent, tone, inv, character=None):
+    stem, sep, tail = base.partition('.')
+    letter = character or next((c for c, names in DOTTED_ALIASES.items() if stem in names), '')
+    if letter not in DOTLESS_ALIASES or not ({accent, tone} & ABOVE_DOT_MARKS):
+        return base
+    if dotless_letter(base) == letter:
+        return base
+    suffix = sep + tail
+    choices = [name + suffix for name in DOTLESS_ALIASES[letter]]
+    # Missing alternate artwork is a review item, never a regular-base fallback.
+    return next((name for name in choices if name in inv), choices[0])
+
+
+def recipe_tokens(recipe):
+    base = recipe.split('+', 1)[0].strip("'")
+    return parse_direct(recipe, base)
+
+
+def _dotless_base_ready(pkg, master, base):
+    source = layer(glyph(pkg, base), master)
+    return source is not None and bool(value(source, 'shapes', ()))
+
+
+def make_recipe(base, accent, tone, inv, tone_style='auto', auto_horn=True, character=None):
     """Try an existing stacked mark; respect an explicitly selected suffix."""
     pieces = []
     letter = base.split('.', 1)[0]
@@ -473,7 +510,7 @@ def make_recipe(base, accent, tone, inv, tone_style='auto', auto_horn=True):
             pieces = [a, t]
     else:
         pieces = [s for s in (a, t) if s]
-    return direct_recipe([base] + pieces)
+    return direct_recipe([recipe_base_for(base, accent, tone, inv, character)] + pieces)
 
 
 def remap_source_marks(recipe, alt, inv, tone_style, auto_horn=True):
@@ -617,7 +654,7 @@ def _is_stack_name(name):
 def direct_stack_verified(ly, recipe, base):
     """Check direct references for stacked marks, not nested descendants."""
     tokens = parse_direct(recipe, base)
-    if not tokens or not any(_is_stack_name(t) for t in tokens[1:]):
+    if not tokens or not (dotless_letter(base) or any(_is_stack_name(t) for t in tokens[1:])):
         return True
     parts = []
     def walk(shape, depth):
@@ -659,6 +696,16 @@ def _can_update_recipe(ly, proposed, base):
     """
     old = str(value(ly, 'recipe', '') or '')
     before, after = parse_direct(old, base), parse_direct(proposed, base)
+    # Only explicitly selected Auto Layers can change a dotted base to dotless.
+    if not before and after and dotless_letter(base) and bool(value(ly, 'autoLayer', False)):
+        prior = recipe_tokens(old)
+        letter = dotless_letter(base)
+        if prior:
+            stem, sep, suffix = prior[0].partition('.')
+            if (stem in DOTTED_ALIASES[letter] and sep + suffix == base[len(base.split('.', 1)[0]):]
+                    and _mark_roles(prior[1:]) and _mark_roles(prior[1:]) == _mark_roles(after[1:])
+                    and set(_mark_roles(after[1:])) & ABOVE_DOT_MARKS):
+                return True
     if old == proposed or not before or not after:
         return False
     # Offer a quote-only repair for the old stacked-mark bug, but only
@@ -678,7 +725,7 @@ def _update_state(pkg, master, ly, proposed, base, state, reason, target):
     tokens = parse_direct(proposed, base)
     if target in tokens:
         return state, reason
-    for token in tokens[1:]:
+    for token in (tokens if dotless_letter(base) else tokens[1:]):
         part = layer(glyph(pkg, token), master)
         if part is None or not value(part, 'shapes', None):
             return 'REVIEW', 'Missing mark artwork: ' + token
@@ -727,26 +774,32 @@ def plan_family(pkg, inv, base, alt, masters, allow_source_link=False,
         source_recipes = {}
         proposed_recipes = {}
         warnings = []
+        recipe_base = recipe_base_for(alt, accent, tone, inv, character)
+        source_base = recipe_base_for(base, accent, tone, inv, character)
         for m in masters:
             sl = layer(sg, m)
             tl = layer(tg, m)
-            direct, original = direct_from_source(sl, base, alt)
+            direct, original = direct_from_source(sl, source_base, recipe_base)
+            if not direct and source_base != base:
+                direct, original = direct_from_source(sl, base, recipe_base)
             # Default: preserve working per-master source recipes. Explicit
             # suffix selection remaps recognized marks in the new alternate only.
             # Derive a direct alternate recipe if no accented source exists.
-            recipe = (remap_source_marks(direct, alt, inv, tone_style, auto_horn) if direct
-                      else make_recipe(alt, accent, tone, inv, tone_style, auto_horn))
-            src_recipe = original or make_recipe(base, accent, tone, inv, tone_style, auto_horn)
-            if not parse_direct(recipe, alt):
+            recipe = (remap_source_marks(direct, recipe_base, inv, tone_style, auto_horn) if direct
+                      else make_recipe(alt, accent, tone, inv, tone_style, auto_horn, character))
+            src_recipe = make_recipe(base, accent, tone, inv, tone_style, auto_horn, character) if source_base != base else (original or make_recipe(base, accent, tone, inv, tone_style, auto_horn))
+            if recipe_base != alt and (recipe_base not in inv or not _dotless_base_ready(pkg, m, recipe_base)):
+                state, reason = 'REVIEW', 'Missing dotless base artwork: ' + recipe_base
+            elif not parse_direct(recipe, recipe_base):
                 state, reason = 'REVIEW', 'Invalid remapped recipe'
-            elif (language != 'vi' or tone_style.startswith('suffix_')) and any(
-                    t not in inv for t in parse_direct(recipe, alt)[1:]):
+            elif (recipe_base != alt or language != 'vi' or tone_style.startswith('suffix_')) and any(
+                    t not in inv for t in parse_direct(recipe, recipe_base)[1:]):
                 state, reason = 'REVIEW', 'Missing mark glyph(s)'
             elif sg is not None and sl is None and create_sources:
                 state, reason = 'REVIEW', 'Existing accented source master unreadable'
             else:
-                state, reason = master_state(tl, recipe, source, alt, allow_source_link)
-                state, reason = _update_state(pkg, m, tl, recipe, alt, state, reason, target)
+                state, reason = master_state(tl, recipe, source, recipe_base, allow_source_link)
+                state, reason = _update_state(pkg, m, tl, recipe, recipe_base, state, reason, target)
             per_master[m] = dict(status=state, reason=reason, old=value(tl, 'recipe', '') if tl else '',
                                  recipe=recipe, source_recipe=src_recipe)
             source_recipes[m] = src_recipe
@@ -766,7 +819,7 @@ def plan_family(pkg, inv, base, alt, masters, allow_source_link=False,
             status = 'CREATE_TARGET'
         else:
             status = 'FILL_BLANK'
-        row = dict(base=base, alt=alt, source=source, target=target, language_tags=language_tags_for(pkg, source),
+        row = dict(base=base, alt=alt, recipe_base=recipe_base, source_base=source_base, source=source, target=target, language_tags=language_tags_for(pkg, source),
                    source_unicode=composed_codepoint(character, accent, tone, language),
                    source_missing=sg is None, create_source=bool(create_sources and sg is None),
                    proposal=proposed_recipes[masters[0]],
@@ -848,7 +901,7 @@ def gui_preview(families, max_targets=None, allow_source_link=False, create_sour
                    tone_style=tone_style, language=language)
     rows = planned_rows(pkg, inv, families, names, **options)
     live_names = {r['base'] for r in rows} | {r['alt'] for r in rows} | {
-        r['source'] for r in rows} | {r['target'] for r in rows}
+        r['source'] for r in rows} | {r['target'] for r in rows} | {r['recipe_base'] for r in rows} | {r['source_base'] for r in rows}
     snapshots = {n: glyph_signature(glyph(pkg, n)) for n in live_names}
     todo = writable(rows, options['allow_source_link'])
     return dict(ok=True, mode='alternates', language=language, filename=str(value(pkg, 'fileName', '') or 'Unsaved font'),
@@ -887,6 +940,7 @@ def _base_planned_rows(pkg, inv, families, masters, auto_horn=True, tone_style='
                 horn_char = unicodedata.normalize('NFC', char + '\u031b')
                 recipe_base = preferred_name(horn_char, char + 'horn', inv, cpmap, base)
                 recipe_accent = ''
+            recipe_base = recipe_base_for(recipe_base, recipe_accent, tone, inv, char)
             for m in masters:
                 recipe = make_recipe(recipe_base, recipe_accent, tone, inv,
                                      tone_style=tone_style, auto_horn=auto_horn)
@@ -902,7 +956,7 @@ def _base_planned_rows(pkg, inv, families, masters, auto_horn=True, tone_style='
                 if not tokens:
                     status, why = 'REVIEW', 'Invalid base recipe'
                 elif not horn_ready:
-                    status, why = 'REVIEW', 'Build and prepare horn base first: ' + recipe_base
+                    status, why = 'REVIEW', ('Missing dotless base artwork: ' if dotless_letter(recipe_base) else 'Build and prepare horn base first: ') + recipe_base
                 elif missing_marks:
                     status, why = 'REVIEW', 'Missing mark glyph(s): ' + ', '.join(missing_marks)
                 else:
@@ -1346,7 +1400,7 @@ def gui_apply(preview, selected_targets=None):
                     sl = layer(glyph(pkg, source), m)
                     if fresh_layer(sl) or (sl is not None and
                                            value(sl, 'recipe', '') == r['sources'][m] and not value(sl, 'shapes', [])):
-                        _build_one(fl, preview['font_identity'], source, m, r['sources'][m], r['base'])
+                        _build_one(fl, preview['font_identity'], source, m, r['sources'][m], r['source_base'])
                 _assign_base_unicode(preview['font_identity'], source, r['source_unicode'])
             _, _, pkg = _same_doc(preview['font_identity'])
             if glyph(pkg, target) is None:
@@ -1358,7 +1412,7 @@ def gui_apply(preview, selected_targets=None):
                     continue
                 if state == 'UPDATE_RECIPE':
                     _rebuild_mark_recipe(preview['font_identity'], target, m, r['layers'][m]['old'],
-                                         r['proposals'][m], r['alt'])
+                                         r['proposals'][m], r['recipe_base'])
                 elif state == 'SOURCE_LINK' and preview['allow_source_link']:
                     # Explicit user opt-in to replace an existing source-link Auto Layer.
                     _, _, pkg = _same_doc(preview['font_identity'])
@@ -1373,11 +1427,11 @@ def gui_apply(preview, selected_targets=None):
                     got = layer(glyph(pkg, target), m)
                     got_refs = refs(got)
                     if (value(got, 'recipe', '') != r['proposals'][m] or
-                        not got_refs or got_refs.count(r['alt']) != 1 or len(got_refs) < 2 or
-                        not direct_stack_verified(got, r['proposals'][m], r['alt'])):
+                        not got_refs or got_refs.count(r['recipe_base']) != 1 or len(got_refs) < 2 or
+                        not direct_stack_verified(got, r['proposals'][m], r['recipe_base'])):
                         raise RuntimeError('Source link readback failed: ' + target)
                 else:
-                    _build_one(fl, preview['font_identity'], target, m, r['proposals'][m], r['alt'])
+                    _build_one(fl, preview['font_identity'], target, m, r['proposals'][m], r['recipe_base'])
             # Target is complete only if every selected master verifies.
             _, _, pkg = _same_doc(preview['font_identity'])
             for m in masters:
@@ -1385,13 +1439,13 @@ def gui_apply(preview, selected_targets=None):
                 got = refs(tl)
                 state = r['layers'][m]['status']
                 if state == 'UPDATE_RECIPE':
-                    ok = _base_layer_verified(tl, r['proposals'][m], r['alt'])
+                    ok = _base_layer_verified(tl, r['proposals'][m], r['recipe_base'])
                 elif state == 'MATCHING' and r['status'] == 'UPDATE_RECIPE':
-                    ok = master_state(tl, r['proposals'][m], source, r['alt'], False)[0] == 'MATCHING'
+                    ok = master_state(tl, r['proposals'][m], source, r['recipe_base'], False)[0] == 'MATCHING'
                 else:
                     ok = (value(tl, 'recipe', '') == r['proposals'][m] and bool(got) and
-                          got.count(r['alt']) == 1 and len(got) >= 2 and
-                          direct_stack_verified(tl, r['proposals'][m], r['alt']))
+                          got.count(r['recipe_base']) == 1 and len(got) >= 2 and
+                          direct_stack_verified(tl, r['proposals'][m], r['recipe_base']))
                 if not ok:
                     raise RuntimeError('Final target readback failed: %s [%s]' % (target, m))
             passed += 1
@@ -1418,7 +1472,7 @@ def ligature_recipe(base, vowel, accent, tone, inv, tone_style):
     # Use selected vowel case rather than the first glyph of a mixed-case ligature.
     style = 'case_auto' if tone_style == 'auto' else tone_style
     recipe = make_recipe(vowel, accent, tone, inv, style)
-    tokens = parse_direct(recipe, vowel)
+    tokens = recipe_tokens(recipe)
     return direct_recipe([base] + tokens[1:])
 
 

@@ -256,8 +256,15 @@ def apply_blockers(core, snap, preview, major, filename_text, master_text, confi
         blockers.append("Only verified single-master fonts may be modified.")
     if not confirmed:
         blockers.append("Confirm the selected changes and that you have a backup.")
-    if snap["issues"] or preview["issues"] or snap["blocked"]:
-        blockers.append("Global conflicts or scan/selection issues block ALL Apply.")
+    # make_plan has already excluded every same-side conflicting proposal.
+    # An unselected, excluded proposal is not a global font error.
+    if snap["issues"] or preview["issues"]:
+        blockers.append("Scan or selection issues block Apply.")
+    excluded = {(row["class"], row["glyph"]) for row in snap["blocked"]}
+    chosen = {(key, glyph) for key, names in preview["selected"].items()
+              for glyph in names}
+    if chosen & excluded:
+        blockers.append("Selection contains a blocked conflicting proposal.")
     if preview["name_only"]:
         blockers.append("Name-only candidates are not authorized for Apply in Alpha.1.")
     if not preview["count"]:

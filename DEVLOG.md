@@ -4,6 +4,39 @@ This document preserves the historical development record, from Vietnamese Kerni
 
 Tài liệu giữ nguyên lịch sử phát triển từ Vietnamese Kerning Assistant đến plugin đa module hiện tại. Các ghi chú Alpha/Beta phản ánh từng giai đoạn, không nhất thiết là hành vi của bản hiện hành.
 
+## 06 December 2026 — NghiaType Plugin 2.2.2
+
+**Maintenance release — scoped kerning conflicts and dotless recipes. / Bản bảo trì — xử lý xung đột kerning và recipe dotless.**
+
+### English
+
+- Native Sync no longer blocks unrelated safe selections solely because other proposals were excluded. OT Sync preserves existing OT-only members, excludes individual same-side conflicts and retains shared-side agreement, parser and preflight checks. Existing native and OT writers remain unchanged from the test baseline.
+- Cross-check reports preserved OT-only members and specific conflict reasons; the detail table fills available vertical space.
+- Accent Composer and Language Coverage explicitly resolve dotless i/j for above-mark recipes, preserve dots for below-only marks, support aliases and exact alternate suffixes, and require source artwork instead of silently using dotted bases. Selected Auto Layers with equivalent dotted-base recipes can be offered for correction; manually drawn glyphs remain protected from this base replacement. Ligature artwork is not automatically altered.
+- Designer accepted the OT conflict test and dotless recipe test. Runtime coverage is limited to the reported checks; exhaustive multi-master, alias, ligature and FL9 testing is not established.
+- Promote the accepted DotlessRecipeTest without engine changes. Release tag: `v2.2.2`; asset: `NghiaTypePlugin-2.2.2.zip`.
+
+### Tiếng Việt
+
+- Native Sync không khóa lựa chọn hợp lệ chỉ vì đề xuất khác đã bị loại. OT Sync giữ thành viên riêng của OT, chỉ loại đề xuất xung đột cùng phía; giữ kiểm tra class dùng chung, parser và preflight. Giữ nguyên writer từ bản test.
+- Cross-check hiển thị thành viên OT được giữ lại và lý do xung đột cụ thể; bảng chi tiết giãn theo chiều cao còn lại.
+- Accent Composer và Language Coverage dùng i/j không chấm khi ghép dấu trên, giữ chấm khi chỉ ghép dấu dưới, hỗ trợ alias và hậu tố alternate chính xác. Thiếu artwork nguồn thì không tự dùng base có chấm. Cho phép chọn sửa recipe Auto Layer tương đương đang dùng base có chấm; bảo vệ artwork vẽ tay khi thay base. Không tự sửa artwork ligature.
+- Designer đã chấp nhận bản OT conflict và dotless recipe. Chưa xác nhận toàn bộ trường hợp nhiều master, alias, ligature và FL9.
+- Chốt từ DotlessRecipeTest, không sửa engine. Tag `v2.2.2`; gói `NghiaTypePlugin-2.2.2.zip`.
+
+## 06 December 2026 — OT conflict scope and Cross-check panel (2.2.2 test)
+
+- Preserve existing OT-only members; their presence is advisory, not a class-wide lock. Shared OT classes may add only members agreed by every linked Native side. Exclude individual same-side conflicts against the complete parsed OT inventory and other simultaneous proposals; missing side evidence and parser errors remain blockers. Preflight still independently validates overlap, live snapshots and append-only FEA changes. No writer changes.
+- Show preserved OT-only members and specific blocked-glyph reasons in the sync inspector/report. Remove fixed 260 px Cross-check detail table limit; use available vertical panel space.
+- Offline: 394 tests passed (8 added), including a synthetic reproduction of 38 Native / 29 OT / 12 additions / 3 preserved members. Actual font and PythonQt layout not tested. Retain public metadata 2.2.1 for this local 2.2.2 test package.
+- Tiếng Việt: giữ glyph riêng của OT, chỉ loại glyph xung đột hoặc không được cả hai phía Native xác nhận; giữ các kiểm tra preflight và writer. Bảng Cross-check giãn theo chiều cao panel. Chưa kiểm tra trực tiếp trong FontLab.
+
+## 06 December 2026 — Native conflict scope (2.2.2 test)
+
+- Native scan already excludes conflicting same-side membership proposals. Do not globally block unrelated safe selections solely because excluded proposals exist. Preserve the selection allowlist, actual scan/selection errors, selected-conflict rejection, live snapshot/token checks, FL8-only single-master writer and readback. The integrated preview distinguishes excluded proposals from errors. No changes to FontLab writing operations, OpenType sync or other modules.
+- Designer report: 208 available memberships, 5 excluded proposals, zero scan issues, 13 selected A memberships. The former global guard incorrectly rejected the selection. Runtime validation pending.
+- Tiếng Việt: bỏ khóa Apply toàn cục do đề xuất đã bị loại; vẫn chặn lỗi dữ liệu thực tế, lựa chọn xung đột và thay đổi snapshot. Không thay đổi writer. Bản thử nghiệm giữ metadata 2.2.1.
+
 ## 06 December 2026 — NghiaType Plugin 2.2.1
 
 **Feature release — Ligature Sync and paired Class Sync. / Bản cập nhật — đồng bộ ligature và cặp class OpenType.**

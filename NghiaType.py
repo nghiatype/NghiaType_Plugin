@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-#FLM: NghiaType Plugin 2.2.1
+#FLM: NghiaType Plugin 2.2.2
 """NghiaType Tools V3: consolidated Native and OpenType kerning workflow.
 
 PythonQt / FontLab 8 (FL9 support remains experimental).
@@ -47,8 +47,8 @@ import traceback
 import unicodedata
 
 
-PUBLIC_VERSION = "2.2.1"
-RELEASE_DATE = "03.12.2026"
+PUBLIC_VERSION = "2.2.2"
+RELEASE_DATE = "06.12.2026"
 SHELL_VERSION = PUBLIC_VERSION
 NATIVE_GUI_FILENAME = "NativeUI.py"
 GLYPH_ENGINE_FILENAME = "NghiaType_GlyphStudio_Unified_UI_Engine.py"
@@ -3081,12 +3081,15 @@ def start_gui(fontlab, QtCore, QtGui):
             self.configure_tree_columns(
                 self.ot_audit_glyph_table, (200, 0, 110), (0,)
             )
-            self.ot_audit_glyph_table.setFixedHeight(118)
-            inspector_body_col.addWidget(self.ot_audit_glyph_table)
+            self.ot_audit_glyph_table.setSizePolicy(
+                QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Expanding
+            )
+            self.ot_audit_glyph_table.setMinimumHeight(0)
+            inspector_body_col.addWidget(self.ot_audit_glyph_table, 1)
 
-            # The context banner already states that Cross-check is read only.
-            # Do not obscure the glyph table with a second warning callout.
-            inspector_body_col.addStretch(1)
+            # Keep the notice at the top when the table is hidden. When the
+            # table is visible its stretch takes the remaining panel height.
+            inspector_body_col.addStretch(0)
             difference_col.addWidget(inspector_body, 1)
 
             inspector_footer = QtGui.QFrame()
@@ -5255,7 +5258,7 @@ def start_gui(fontlab, QtCore, QtGui):
                     if group else _nt_tr("Glyphs you can add")
                 )
                 if group is not None:
-                    if group.get("status") == "BLOCKED" and warning_card is not None:
+                    if group.get("blocking_warnings") and warning_card is not None:
                         linked = list(group.get("native_sources") or ())
                         shared = len(linked) > 1
                         _nt_ui(self.ot_sync_warning_title, 'setText', 
@@ -5287,13 +5290,19 @@ def start_gui(fontlab, QtCore, QtGui):
                         )
                         _nt_ui(glyph, 'setText', 1, name)
                         _nt_ui(glyph, 'setText', 2, _nt_tr("Will add to @%s") % key)
+                    for name in group["ot_only"]:
+                        glyph = _nt_new(QtGui.QTreeWidgetItem, self.ot_sync_glyph_table)
+                        _nt_ui(glyph, 'setText', 0, "--")
+                        _nt_ui(glyph, 'setText', 1, name)
+                        _nt_ui(glyph, 'setText', 2, _nt_tr("Only in OT"))
                     for name in group["blocked"]:
                         glyph = _nt_new(QtGui.QTreeWidgetItem, self.ot_sync_glyph_table)
                         _nt_ui(glyph, 'setText', 0, "--")
                         _nt_ui(glyph, 'setText', 1, name)
                         _nt_ui(glyph, 'setText', 2, _nt_tr("Needs review"))
                         _nt_ui(glyph, 'setToolTip', 
-                            1, "Needs review: " + ", ".join(group["warnings"])
+                            1, _nt_tr("Needs review") + ": " + ", ".join(
+                                group.get("blocked_reasons", {}).get(name, group["warnings"]))
                         )
             finally:
                 self.ot_sync_updating = False
@@ -5366,10 +5375,14 @@ def start_gui(fontlab, QtCore, QtGui):
                 )
             for group in preview["groups"]:
                 if group["warnings"]:
-                    rendered += "\n# REVIEW @%s: %s / blocked glyphs: %s" % (
-                        group["ot_class"], ", ".join(group["warnings"]),
-                        ", ".join(group["blocked"])
+                    rendered += "\n# %s @%s: %s" % (
+                        "REVIEW" if group["blocked"] or group.get("blocking_warnings") else "INFO",
+                        group["ot_class"], ", ".join(group["warnings"])
                     )
+                    if group["ot_only"]:
+                        rendered += " / only in OT (preserved): " + ", ".join(group["ot_only"])
+                    if group["blocked"]:
+                        rendered += " / blocked glyphs: " + ", ".join(group["blocked"])
             self.ot_sync_output.setPlainText(rendered)
             self.refresh_kerning_guidance()
 
@@ -5976,7 +5989,6 @@ def start_gui(fontlab, QtCore, QtGui):
                 _nt_ui(self.ot_audit_detail, 'setText', _nt_tr("Select a class"))
                 _nt_ui(self.ot_audit_reason, 'setText', _nt_tr("Select a Native class to inspect."))
                 self.ot_audit_reason.setVisible(True)
-                self.ot_audit_glyph_table.setFixedHeight(118)
                 self.ot_audit_glyph_table.setVisible(False)
                 self.set_ot_audit_status_badge("--")
                 return
@@ -6018,7 +6030,6 @@ def start_gui(fontlab, QtCore, QtGui):
                         and not candidate["representative_present"]
                         else _nt_tr("Contains the Native representative")
                     )
-                self.size_ot_audit_glyph_table()
                 return
             _nt_ui(self.ot_audit_glyph_table, 'setHeaderLabels', 
                 ["Glyph", "Native", "OpenType"]
@@ -6090,7 +6101,6 @@ def start_gui(fontlab, QtCore, QtGui):
                 glyph.setForeground(2, QtGui.QBrush(QtGui.QColor(
                     M3_LIGHT["onTertiaryContainer"]
                 )))
-            self.size_ot_audit_glyph_table()
 
         def set_ot_audit_notice(self, title, description, warning=False):
             """Show a separate comparison result or manual-review warning."""
@@ -6110,17 +6120,6 @@ def start_gui(fontlab, QtCore, QtGui):
             _nt_ui(self.ot_audit_notice_title, 'setText', title)
             _nt_ui(self.ot_audit_notice_description, 'setText', description)
             self.ot_audit_notice.setVisible(True)
-
-        def size_ot_audit_glyph_table(self):
-            """Allow a few rows to fit; scroll longer lists in the inspector."""
-            # FontLab's PythonQt exposes this getter as an int property,
-            # whereas regular PyQt exposes a callable method.
-            count = int(read_qt_value(
-                self.ot_audit_glyph_table, "topLevelItemCount", 0
-            ) or 0)
-            self.ot_audit_glyph_table.setFixedHeight(
-                min(260, max(96, 30 + 32 * count))
-            )
 
         def scan_native_tab(self):
             """Start a NEW read-only cycle after any verified Native Apply."""
@@ -6668,9 +6667,9 @@ def start_gui(fontlab, QtCore, QtGui):
                              (key, len(names), ", ".join(names)))
             if snap["blocked"] or preview["issues"] or preview["name_only"]:
                 lines.append("")
-                lines.append("REVIEW: conflicts / scan issues / name-only proposals")
+                lines.append("REVIEW: excluded proposals / scan issues / name-only proposals")
                 if snap["blocked"]:
-                    lines.append("Conflicts: %d" % len(snap["blocked"]))
+                    lines.append("Conflicting proposals excluded: %d" % len(snap["blocked"]))
                 if preview["issues"]:
                     lines.extend(preview["issues"][:8])
                 if preview["name_only"]:

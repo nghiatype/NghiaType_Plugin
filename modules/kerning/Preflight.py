@@ -115,7 +115,8 @@ def prepare_ot_preflight(
         chosen = [glyph for glyph in group["proposed"]
                   if (name, glyph) in choices]
         if chosen:
-            if group["status"] != "READY" or group["warnings"]:
+            if group["status"] != "READY" or group.get(
+                    "blocking_warnings", group["warnings"]):
                 blockers.append("BLOCKED_TARGET_CLASS_" + name)
             changes[name] = chosen
 

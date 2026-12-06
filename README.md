@@ -1,6 +1,6 @@
 # NghiaType Plugin
 
-![Version](https://img.shields.io/badge/version-2.2.1-49632C) ![FontLab](https://img.shields.io/badge/FontLab-8%20%7C%209%20experimental-555555) ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Vietnamese-555555)
+![Version](https://img.shields.io/badge/version-2.2.2-49632C) ![FontLab](https://img.shields.io/badge/FontLab-8%20%7C%209%20experimental-555555) ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Vietnamese-555555)
 
 [English](#english) · [Tiếng Việt](#tiếng-việt) · [Download](https://github.com/nghiatype/NghiaType_Plugin/releases/latest) · [DEVLOG](DEVLOG.md)
 
@@ -10,7 +10,13 @@
 
 NghiaType started as the Vietnamese Kerning Assistant and grew into a toolkit for Latin and Vietnamese type design. It brings glyph creation, kerning, OpenType editing, language coverage and font quality checks into one workspace, while using FontLab's native workflows wherever possible.
 
-Version **2.2.1** · Released December 6, 2026 · English and Vietnamese UI
+Version **2.2.2** · Released December 6, 2026 · English and Vietnamese UI
+
+### What's new in 2.2.2
+
+- **Kern Sync:** allow unrelated safe Native proposals when conflicting proposals are excluded; preserve OT-only members and exclude individual conflicting additions instead of blocking an entire OT class. Shared OT classes still require agreement across linked Native sides. Existing writeback checks remain in place.
+- **Cross-check:** show preserved OT-only members and specific conflict reasons; the detail table expands to use available panel height.
+- **Accent Composer / Language Coverage:** use dotless i/j for accents above the letter (`dotlessi+gravecomb` for `igrave`), preserve the dot for below-only accents (`i+dotbelowcomb`), and recognize available dotless aliases. Alternate recipes retain the exact suffix; missing dotless artwork requires review rather than falling back to a dotted base. Existing ligature artwork is not automatically modified.
 
 ### Workspaces
 
@@ -29,7 +35,7 @@ Version **2.2.1** · Released December 6, 2026 · English and Vietnamese UI
 
 #### 1. Download and extract
 
-Download `NghiaTypePlugin-2.2.1.7z` from [GitHub Releases](https://github.com/nghiatype/NghiaType_Plugin/releases/latest) and extract the entire folder with 7-Zip. Do not move `NghiaType.py` away from its companion folders.
+Download `NghiaTypePlugin-2.2.2.zip` from [GitHub Releases](https://github.com/nghiatype/NghiaType_Plugin/releases/latest) and extract the entire folder with 7-Zip. Do not move `NghiaType.py` away from its companion folders.
 
 #### 2. Install the NghiaType encoding in FontLab 8
 
@@ -134,7 +140,13 @@ When reporting an issue, include your FontLab version, operating system, workspa
 
 NghiaType khởi đầu là công cụ hỗ trợ kerning tiếng Việt, sau đó phát triển thành bộ công cụ dành cho thiết kế chữ Latin và tiếng Việt. Plugin tập hợp các công việc tạo glyph, kerning, chỉnh sửa OpenType, kiểm tra độ phủ ngôn ngữ và chất lượng font trong một giao diện thống nhất, tận dụng các chức năng native của FontLab.
 
-Phiên bản **2.2.1** · Phát hành ngày 06/12/2026 · Giao diện tiếng Anh và tiếng Việt
+Phiên bản **2.2.2** · Phát hành ngày 06/12/2026 · Giao diện tiếng Anh và tiếng Việt
+
+### Điểm mới trong 2.2.2
+
+- **Kern Sync:** cho phép áp dụng các đề xuất Native hợp lệ khi đề xuất xung đột đã bị loại; giữ nguyên thành viên riêng của OT và chỉ loại từng đề xuất xung đột thay vì khóa cả class. Class OT dùng chung vẫn cần sự đồng thuận của các phía Native liên kết. Giữ nguyên kiểm tra khi ghi dữ liệu.
+- **Cross-check:** hiển thị thành viên riêng của OT và lý do xung đột cụ thể; bảng chi tiết tự giãn theo chiều cao panel.
+- **Accent Composer / Language Coverage:** dùng i/j không chấm cho dấu phía trên (`dotlessi+gravecomb` cho `igrave`), giữ dấu chấm với dấu chỉ nằm dưới (`i+dotbelowcomb`) và nhận diện alias dotless có sẵn. Recipe alternate giữ đúng hậu tố; thiếu artwork dotless thì cần xem xét, không tự dùng base có chấm. Không tự sửa artwork ligature hiện có.
 
 ### Các module
 
@@ -153,7 +165,7 @@ Phiên bản **2.2.1** · Phát hành ngày 06/12/2026 · Giao diện tiếng An
 
 #### 1. Tải và giải nén
 
-Tải `NghiaTypePlugin-2.2.1.7z` tại [GitHub Releases](https://github.com/nghiatype/NghiaType_Plugin/releases/latest), sau đó dùng 7-Zip giải nén toàn bộ thư mục. Không tách riêng `NghiaType.py` khỏi các thư mục đi kèm.
+Tải `NghiaTypePlugin-2.2.2.zip` tại [GitHub Releases](https://github.com/nghiatype/NghiaType_Plugin/releases/latest), sau đó dùng 7-Zip giải nén toàn bộ thư mục. Không tách riêng `NghiaType.py` khỏi các thư mục đi kèm.
 
 #### 2. Cài encoding NghiaType vào FontLab 8
 

@@ -92,6 +92,15 @@ def build_ot_sync_preview(crosscheck):
         for item in crosscheck.get("uncovered_ot_sides", [])
     }
     parser_issues = list(crosscheck.get("parse_issues", []))
+    inventory = crosscheck.get("ot_inventory")
+    if not isinstance(inventory, dict):
+        raise ValueError("Complete OT class inventory required; compare again.")
+    existing_by_glyph = defaultdict(set)
+    roles = {}
+    for name, record in inventory.items():
+        roles[name] = set(record["roles"])
+        for glyph in record["members"]:
+            existing_by_glyph[glyph].add(name)
     groups = []
     for ot_name in sorted(by_ot, key=_sort_key):
         linked = by_ot[ot_name]
@@ -117,10 +126,21 @@ def build_ot_sync_preview(crosscheck):
         if parser_issues:
             warnings.append("OT_PARSE_WARNINGS")
 
-        # The candidate intersection is shown, but no unsafe class is
-        # available for selection while any of its safety gates is raised.
-        proposed = sorted(safe_common, key=_sort_key) if not warnings else []
+        if (ot_name not in inventory or
+                list(inventory[ot_name]["members"]) != ot_members):
+            raise ValueError("Inconsistent OT inventory: @" + ot_name)
+        if not roles[ot_name] and "UNVERIFIED_OT_SIDE" not in warnings:
+            warnings.append("UNVERIFIED_OT_SIDE")
+        # Extras and disagreement are advisory: only the agreed subset can
+        # be selected. Missing side evidence or parse errors still block all.
+        blocking_warnings = [w for w in warnings if w in (
+            "UNVERIFIED_OT_SIDE", "OT_PARSE_WARNINGS")]
+        proposed = sorted(safe_common, key=_sort_key) if not blocking_warnings else []
         blocked = sorted(union_additions - set(proposed), key=_sort_key)
+        blocked_reasons = {
+            glyph: list(blocking_warnings) or ["NATIVE_SIDES_DISAGREE"]
+            for glyph in blocked
+        }
         if not proposed and not blocked and not warnings:
             continue
         groups.append({
@@ -132,8 +152,34 @@ def build_ot_sync_preview(crosscheck):
             "ot_only": ot_extra,
             "uncovered_roles": list(uncovered.get(ot_name, ())),
             "warnings": warnings,
-            "status": "READY" if proposed else "REVIEW",
+            "blocking_warnings": blocking_warnings,
+            "blocked_reasons": blocked_reasons,
+            "status": "READY" if proposed else "BLOCKED" if blocked else "REVIEW",
         })
+
+    # Exclude only conflicting candidates, including collisions against
+    # unmapped classes and between simultaneously proposed additions.
+    planned_by_glyph = defaultdict(set)
+    for group in groups:
+        for glyph in group["proposed"]:
+            planned_by_glyph[glyph].add(group["ot_class"])
+    for group in groups:
+        name = group["ot_class"]
+        for glyph in list(group["proposed"]):
+            others = (existing_by_glyph[glyph] | planned_by_glyph[glyph]) - {name}
+            conflicts = sorted((other for other in others
+                                if roles[name] & roles[other]), key=_sort_key)
+            if not conflicts:
+                continue
+            group["proposed"].remove(glyph)
+            group["blocked"].append(glyph)
+            group["blocked_reasons"][glyph] = [
+                "SAME_SIDE_OT_CLASS_CONFLICT: @" + other for other in conflicts]
+            if "SAME_SIDE_OT_CLASS_CONFLICT" not in group["warnings"]:
+                group["warnings"].append("SAME_SIDE_OT_CLASS_CONFLICT")
+        group["blocked"].sort(key=_sort_key)
+        group["status"] = ("READY" if group["proposed"] else
+                           "BLOCKED" if group["blocked"] else "REVIEW")
 
     return {
         "mode": "READ_ONLY",

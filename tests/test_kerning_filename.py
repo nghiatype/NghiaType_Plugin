@@ -58,6 +58,24 @@ class OrdinaryFilename(TestCase):
         self.font.unlink(); self.assertIn('Save the font on disk before adding glyphs.', self.native())
     def test_native_other_guards_unchanged(self):
         self.assertTrue(self.native(major=9)); self.assertTrue(self.native(confirmed=False)); self.assertTrue(self.native(filename_text='Other.vfc'))
+    def test_native_unselected_conflicts_do_not_block(self):
+        snap = dict(font_path=str(self.font), master='Regular', master_count=1,
+                    issues=[], blocked=[{'class':'d','glyph':'dcaron','other_classes':['dcaron']}],
+                    groups={'A':(('A',),'KernLeft')}, available={'A','Aacute'})
+        self.assertEqual(self.native(snap=snap), [])
+    def test_native_selected_conflict_still_blocks(self):
+        snap = dict(font_path=str(self.font), master='Regular', master_count=1,
+                    issues=[], blocked=[{'class':'A','glyph':'Aacute','other_classes':['A2']}],
+                    groups={'A':(('A',),'KernLeft')}, available={'A','Aacute'})
+        self.assertIn('Selection contains a blocked conflicting proposal.', self.native(snap=snap))
+    def test_native_global_issues_still_block(self):
+        snap = dict(font_path=str(self.font), master='Regular', master_count=1,
+                    issues=['Existing same-side overlap'], blocked=[],
+                    groups={'A':(('A',),'KernLeft')}, available={'A','Aacute'})
+        self.assertTrue(self.native(snap=snap))
+    def test_native_selection_issue_still_blocks(self):
+        preview = dict(issues=['Invalid selection'],name_only=[],count=1,selected={'A':['Aacute']})
+        self.assertTrue(self.native(preview=preview))
     def test_ot_normal_saved_filename(self):
         p=self.preflight(); self.assertTrue(p['ready_for_writer_integration_test'],p['blockers'])
     def test_ot_preflight_other_guards(self):
