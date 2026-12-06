@@ -67,6 +67,10 @@ import os as _latin_os
 _latin_spec = _latin_import.spec_from_file_location('_nghiatype_latin', _latin_os.path.join(_latin_os.path.dirname(_latin_os.path.dirname(_latin_os.path.abspath(__file__))), 'GlyphLatin.py'))
 latin = _latin_import.module_from_spec(_latin_spec)
 _latin_spec.loader.exec_module(latin)
+
+_lig_spec = _latin_import.spec_from_file_location('_nghiatype_ligature_names', _latin_os.path.join(_latin_os.path.dirname(_latin_os.path.dirname(_latin_os.path.abspath(__file__))), 'LigatureNames.py'))
+ligature = _latin_import.module_from_spec(_lig_spec)
+_lig_spec.loader.exec_module(ligature)
 # Keep separate families for AE, Oslash and Ezh; accept their actual aliases.
 _EXTRA_BASES = {n: c for c, names in latin.EXTRA_BASE_NAMES.items() for n in names}
 BASES = tuple(BASES) + tuple(_EXTRA_BASES)
@@ -189,12 +193,19 @@ def detect_vietnamese(font):
             continue
         candidates[base].add(name)
         origin[name] = (base, "name")
+    for name, base in ligature.class_candidates(available).items():
+        if name not in cps_by_glyph or cps_by_glyph[name] or name in origin:
+            continue
+        candidates[base].add(name)
+        origin[name] = (base, "ligature")
     return available, candidates, origin, issues
 
 
 def class_bases(members):
     bases = set()
     for member in members:
+        if ligature.positions(member):
+            bases.add((member, ""))
         for base in BASES:
             if member == base:
                 bases.add((kerning_base(base), ""))
@@ -431,7 +442,7 @@ def main():
     )
     issues = scan_issues + plan_issues + selection_issues
     name_only = sorted(glyph for glyphs in safe.values() for glyph in glyphs
-                       if origin.get(glyph.split(".", 1)[0], (None, "name"))[1] == "name")
+                       if origin.get(glyph, origin.get(glyph.split(".", 1)[0], (None, "name")))[1] == "name")
     token = plan_token(path, master, before_groups, before_pairs, available,
                        safe_all, safe, selection_rules, blocked, issues)
     available_pending = sum(len(glyphs) for glyphs in safe_all.values())

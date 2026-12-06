@@ -93,6 +93,10 @@ import os as _latin_os
 _latin_spec = _latin_import.spec_from_file_location('_nghiatype_latin', _latin_os.path.join(_latin_os.path.dirname(_latin_os.path.dirname(_latin_os.path.abspath(__file__))), 'GlyphLatin.py'))
 latin = _latin_import.module_from_spec(_latin_spec)
 _latin_spec.loader.exec_module(latin)
+
+_lig_spec = _latin_import.spec_from_file_location('_nghiatype_ligature_names', _latin_os.path.join(_latin_os.path.dirname(_latin_os.path.dirname(_latin_os.path.abspath(__file__))), 'LigatureNames.py'))
+ligature = _latin_import.module_from_spec(_lig_spec)
+_lig_spec.loader.exec_module(ligature)
 # Keep separate families for AE, Oslash and Ezh; accept their actual aliases.
 _EXTRA_BASES = {n: c for c, names in latin.EXTRA_BASE_NAMES.items() for n in names}
 BASES = tuple(BASES) + tuple(_EXTRA_BASES)
@@ -251,12 +255,19 @@ def glyph_candidates(font):
         detected[base].add(name)
         method[name] = (base, "name")
 
+    for name, base in ligature.class_candidates(available).items():
+        if name not in glyph_unicodes or glyph_unicodes[name] or name in method:
+            continue
+        detected[base].add(name)
+        method[name] = (base, "ligature")
     return available, dict(detected), method, issues
 
 
 def class_anchors(members):
     anchors = set()
     for member in members:
+        if ligature.positions(member):
+            anchors.add((member, ""))
         for base in BASES:
             if member == base:
                 anchors.add((kerning_base(base), ""))
@@ -280,7 +291,7 @@ def plan_memberships(classes, available, candidates, detection):
                     if detection.get(candidate, (None, None))[1] == "name":
                         provenance[name] = "name"
                     elif name not in provenance:
-                        provenance[name] = "unicode"
+                        provenance[name] = detection.get(candidate, (None, "unicode"))[1]
         if planned:
             changes[class_name] = sorted(planned, key=str.casefold)
     return changes, provenance

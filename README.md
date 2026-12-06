@@ -1,6 +1,6 @@
 # NghiaType Plugin
 
-![Version](https://img.shields.io/badge/version-2.1.5-49632C) ![FontLab](https://img.shields.io/badge/FontLab-8%20%7C%209%20experimental-555555) ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Vietnamese-555555)
+![Version](https://img.shields.io/badge/version-2.2.1-49632C) ![FontLab](https://img.shields.io/badge/FontLab-8%20%7C%209%20experimental-555555) ![Languages](https://img.shields.io/badge/UI-English%20%7C%20Vietnamese-555555)
 
 [English](#english) · [Tiếng Việt](#tiếng-việt) · [Download](https://github.com/nghiatype/NghiaType_Plugin/releases/latest) · [DEVLOG](DEVLOG.md)
 
@@ -10,15 +10,15 @@
 
 NghiaType started as the Vietnamese Kerning Assistant and grew into a toolkit for Latin and Vietnamese type design. It brings glyph creation, kerning, OpenType editing, language coverage and font quality checks into one workspace, while using FontLab's native workflows wherever possible.
 
-Version **2.1.5** · Released December 3, 2026 · English and Vietnamese UI
+Version **2.2.1** · Released December 6, 2026 · English and Vietnamese UI
 
 ### Workspaces
 
 | Module | What it helps you do |
 | --- | --- |
 | Kern Sync | Find missing kerning class members and compare Native and OpenType kerning classes. |
-| Accent Composer | Build accented alternates, combining marks and Vietnamese stacked marks using recipes. |
-| Feature Desk | Inspect, compare and edit OpenType classes and features. |
+| Accent Composer | Build accented alternates, combining marks, Vietnamese stacked marks and accented ligatures using recipes. |
+| Feature Desk | Inspect, compare and edit OpenType classes and features; synchronize accented ligatures and paired classes. |
 | Language Coverage | Find missing characters, create glyphs and assign Unicode where available. |
 | Metrics & Anchors | Inspect and adjust sidebearings and anchors. |
 | Font Audit | Review font naming, vertical metrics and hinting. |
@@ -29,7 +29,7 @@ Version **2.1.5** · Released December 3, 2026 · English and Vietnamese UI
 
 #### 1. Download and extract
 
-Download `NghiaTypePlugin-2.1.5.7z` from [GitHub Releases](https://github.com/nghiatype/NghiaType_Plugin/releases/latest) and extract the entire folder with 7-Zip. Do not move `NghiaType.py` away from its companion folders.
+Download `NghiaTypePlugin-2.2.1.7z` from [GitHub Releases](https://github.com/nghiatype/NghiaType_Plugin/releases/latest) and extract the entire folder with 7-Zip. Do not move `NghiaType.py` away from its companion folders.
 
 #### 2. Install the NghiaType encoding in FontLab 8
 
@@ -69,6 +69,23 @@ NghiaType runs inside FontLab's PythonQt environment, not as a standalone Python
 The public release does not contain the full FontLab-derived `alias.dat`. Keep your existing alias file. If you need the optional corrections, back up your alias file and follow [Resources/README.md](Resources/README.md). Do not replace the full alias file with Latin Correction.dat.
 
 Accent Composer includes its own recipe logic, including Vietnamese stacked marks and `.case` variants. Both joined and underscore-separated stacked mark names are supported; the encoding lists both, and Stacked Marks coverage requires only one spelling per design. In Language Coverage → Stacked Marks, **Either name** counts either spelling and defaults to joined names for missing marks. Select **Without _** or **With _** to display and create that exact spelling, including `.case` variants. Copy glyph names follows the selected naming style. The plugin quotes underscore-containing component names in direct recipes. Native glyph-building results may still vary with the local FontLab recipe configuration.
+
+### Ligature Diacritics (2.2.0)
+
+In Accent Composer, select **Ligature Diacritics** to build Vietnamese accented variants of existing underscore-separated Latin ligatures, such as `A_N`, `T_O` or `a_n.ss01`. Scan, select vowel positions and preview the proposed names and recipes before Apply. The plugin retains the complete ligature as the source component, uses existing designer-placed anchors, preserves suffixes and does not assign Unicode to the new ligatures. Both stacked-mark naming conventions and available `.case` marks are supported.
+
+For example, `Aacute_N` can use `'A_N'+acutecomb`. For horned families, prepare `Ohorn_N` first, then Scan again; `Ohornacute_N` uses `'Ohorn_N'+acutecomb`, retaining the horned source and its advance width. The same applies to U and lowercase forms. Existing artwork is protected.
+
+Kern Sync proposes accented ligatures for classes containing their exact unaccented ligature (including suffix), with existing membership conflict checks. Glyph creation does not write kerning classes or `liga`/`dlig` feature rules automatically. For multiple vowels, the selected position controls the generated name; actual mark placement follows the source anchors. Prepare dotless artwork for lowercase i where needed. No automatic anchor placement or multi-vowel accent combinations are provided.
+
+### Feature Desk — Ligature Sync and Class Sync (2.2.1)
+
+- **Features → liga / dlig → Missing:** propose accented ligature substitutions from existing literal rules, using glyphs already present in the font. Review and Apply selected rules. Complex contextual, class-based, lookup-scoped and generated rules may require manual editing.
+- **Classes → Class Sync:** select an ordered class pair and its feature, then preview and append complete Vietnamese glyph pairs in matching order. Existing members, suffixes and feature rules are retained. Missing glyphs and conflicting mappings are skipped or require review.
+- At Apply, the plugin opens and selects the native Classes editor when needed. It updates both ordered native classes and synchronizes existing explicit Prefix declarations where necessary; it does not create a Prefix for native-only classes. Compile and save manually after verifying the result.
+- Status comparisons recognize equivalent friendly and Adobe production names (e.g. `ehoi` / `uni1EBB`) without renaming glyphs. Naming equivalence is a display heuristic, not proof of design intent, and does not expand Class Sync generation to arbitrary production names.
+
+Designer testing confirmed ligature feature sync, paired `aalt` extension from 15 to 39 members on both sides, updated Prefix after Compile, and the corrected status display. Native-only writeback and failure recovery have not been independently verified in FontLab. If Apply is interrupted, check both classes and Prefix before compiling or saving.
 
 ### Variable Check
 
@@ -117,15 +134,15 @@ When reporting an issue, include your FontLab version, operating system, workspa
 
 NghiaType khởi đầu là công cụ hỗ trợ kerning tiếng Việt, sau đó phát triển thành bộ công cụ dành cho thiết kế chữ Latin và tiếng Việt. Plugin tập hợp các công việc tạo glyph, kerning, chỉnh sửa OpenType, kiểm tra độ phủ ngôn ngữ và chất lượng font trong một giao diện thống nhất, tận dụng các chức năng native của FontLab.
 
-Phiên bản **2.1.5** · Phát hành ngày 03/12/2026 · Giao diện tiếng Anh và tiếng Việt
+Phiên bản **2.2.1** · Phát hành ngày 06/12/2026 · Giao diện tiếng Anh và tiếng Việt
 
 ### Các module
 
 | Module | Công dụng |
 | --- | --- |
 | Kern Sync | Tìm glyph thiếu trong class kerning, đối chiếu class Native và OpenType. |
-| Accent Composer | Dựng biến thể có dấu, dấu combining và dấu ghép tiếng Việt bằng recipe. |
-| Feature Desk | Kiểm tra, so sánh và chỉnh sửa class, feature OpenType. |
+| Accent Composer | Dựng biến thể có dấu, dấu combining, dấu ghép tiếng Việt và ligature có dấu bằng recipe. |
+| Feature Desk | Kiểm tra, so sánh và chỉnh sửa class, feature OpenType; đồng bộ ligature có dấu và cặp class. |
 | Language Coverage | Tìm ký tự thiếu, tạo glyph và gán Unicode khi có. |
 | Metrics & Anchors | Kiểm tra và điều chỉnh sidebearing, anchor. |
 | Font Audit | Kiểm tra tên font, vertical metrics và hinting. |
@@ -136,7 +153,7 @@ Phiên bản **2.1.5** · Phát hành ngày 03/12/2026 · Giao diện tiếng An
 
 #### 1. Tải và giải nén
 
-Tải `NghiaTypePlugin-2.1.5.7z` tại [GitHub Releases](https://github.com/nghiatype/NghiaType_Plugin/releases/latest), sau đó dùng 7-Zip giải nén toàn bộ thư mục. Không tách riêng `NghiaType.py` khỏi các thư mục đi kèm.
+Tải `NghiaTypePlugin-2.2.1.7z` tại [GitHub Releases](https://github.com/nghiatype/NghiaType_Plugin/releases/latest), sau đó dùng 7-Zip giải nén toàn bộ thư mục. Không tách riêng `NghiaType.py` khỏi các thư mục đi kèm.
 
 #### 2. Cài encoding NghiaType vào FontLab 8
 
@@ -176,6 +193,23 @@ NghiaType chạy trong môi trường PythonQt của FontLab, không phải ứn
 Bản phát hành công khai không chứa toàn bộ file `alias.dat` có nguồn gốc từ FontLab. Hãy giữ file alias hiện có trên máy. Nếu cần bổ sung công thức, sao lưu alias trước và làm theo [hướng dẫn tài nguyên](Resources/README.md). Không dùng Latin Correction.dat để thay thế toàn bộ alias.dat.
 
 Accent Composer có logic recipe riêng, bao gồm dấu ghép tiếng Việt và biến thể `.case`. Hỗ trợ cả tên dấu ghép viết liền và có dấu gạch dưới; encoding liệt kê cả hai nhưng Stacked Marks chỉ cần một tên cho mỗi thiết kế. Trong Language Coverage → Stacked Marks, **Cả hai kiểu tên (Either name)** tính một trong hai kiểu và mặc định tạo tên viết liền khi còn thiếu. Chọn **Không có _ (Without _)** hoặc **Có _ (With _)** để hiển thị và tạo đúng kiểu tên, bao gồm biến thể `.case`. Copy glyph names sử dụng kiểu tên đã chọn. Plugin thêm nháy đơn khi tham chiếu component có dấu gạch dưới trong recipe trực tiếp. Kết quả dựng glyph native vẫn có thể khác nhau tùy cấu hình recipe của FontLab.
+
+### Ligature Diacritics (2.2.0)
+
+Trong Accent Composer, chọn **Ligature Diacritics** để dựng biến thể có dấu tiếng Việt từ ligature Latin có tên phân cách bằng `_`, ví dụ `A_N`, `T_O` hoặc `a_n.ss01`. Scan, chọn vị trí nguyên âm và xem trước tên glyph, recipe rồi Apply. Plugin dùng toàn bộ ligature làm component nguồn, tận dụng anchor designer đã đặt, giữ hậu tố và không gán Unicode cho ligature mới. Hỗ trợ cả hai kiểu tên dấu kép và dấu `.case` có sẵn.
+
+Ví dụ `Aacute_N` có thể dùng `'A_N'+acutecomb`. Với nhóm dấu râu, tạo và chuẩn bị `Ohorn_N` trước rồi Scan lại; `Ohornacute_N` dùng `'Ohorn_N'+acutecomb`, kế thừa glyph có râu và advance width của nó. Áp dụng tương tự cho U và chữ thường. Artwork có sẵn được bảo vệ.
+
+Kern Sync đề xuất biến thể có dấu vào class chứa đúng ligature gốc (kể cả hậu tố), giữ kiểm tra xung đột membership. Tạo glyph không tự ghi class kerning hay rule feature `liga`/`dlig`. Nếu ligature có nhiều nguyên âm, vị trí được chọn quyết định tên glyph; vị trí dấu thực tế vẫn theo anchor nguồn. Designer chuẩn bị artwork dotless i khi cần. Không tự đặt anchor hay tạo tổ hợp dấu trên nhiều nguyên âm cùng lúc.
+
+### Feature Desk — Ligature Sync và Class Sync (2.2.1)
+
+- **Features → liga / dlig → Missing:** đề xuất rule ligature có dấu dựa trên rule trực tiếp và glyph đã tồn tại trong font. Xem trước và Apply các rule đã chọn. Rule contextual, dùng class, lookup hoặc feature tự sinh phức tạp có thể cần chỉnh thủ công.
+- **Classes → Class Sync:** chọn cặp class có thứ tự và feature tương ứng, xem trước rồi thêm các cặp glyph tiếng Việt đầy đủ theo cùng thứ tự. Giữ thành viên cũ, hậu tố và rule feature. Bỏ qua glyph thiếu; ánh xạ xung đột cần xem xét.
+- Khi Apply, plugin tự mở và chọn class trong bảng Classes gốc nếu cần. Cập nhật cả hai class native và đồng bộ khai báo Prefix tường minh đã có; không tạo Prefix cho class native-only. Kiểm tra kết quả rồi chủ động compile và lưu.
+- Status nhận diện tên thân thiện và tên Adobe production tương đương (ví dụ `ehoi` / `uni1EBB`), không đổi tên glyph. Đây là quy tắc đối chiếu hiển thị, không phải bằng chứng tuyệt đối về ý đồ thiết kế; chưa mở rộng sinh cặp Class Sync cho mọi tên production.
+
+Designer xác nhận Ligature Sync hoạt động, hai class `aalt` tăng từ 15 lên 39 thành viên, Prefix cập nhật sau Compile và Status đã sửa. Chưa kiểm chứng riêng writer native-only và cơ chế khôi phục lỗi trên FontLab. Nếu Apply bị ngắt, kiểm tra cả hai class và Prefix trước khi compile/save.
 
 ### Variable Check
 

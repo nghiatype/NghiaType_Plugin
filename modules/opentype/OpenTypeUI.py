@@ -959,12 +959,13 @@ def create_tab(host, fontlab, QtCore, QtGui):
     # Icon-only statuses: reserve space for the header and one icon.
     # Glyph-name columns share the remaining space in both tables.
     status_width=82
+    index_width=64
     set_col_mode(ft,2,QtGui.QHeaderView.Fixed); ft.setColumnWidth(2,status_width)
     compare=table(['#',_nt_tr('Current class'),_nt_tr('Reference class'),_nt_tr('Status')]); compare.verticalHeader().setDefaultSectionSize(host.components.ROW)
     compare.horizontalHeader().setDefaultAlignment(QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter)
     # Edge-to-edge header with a full-width separator, independent of shell rounding.
     compare.horizontalHeader().setStyleSheet(_nt_color("QHeaderView {background:#FBF1F8;border:0;border-radius:0px;} QHeaderView::section, QHeaderView::section:first, QHeaderView::section:last, QHeaderView::section:only-one {background:#FBF1F8;color:#514154;border:0;border-radius:0px;border-bottom:1px solid #CFC3CD;padding:6px 8px;font-size:11px;font-weight:600;}"))
-    for col,width in ((0,38),(3,status_width)):
+    for col,width in ((0,index_width),(3,status_width)):
         set_col_mode(compare,col,QtGui.QHeaderView.Fixed); compare.setColumnWidth(col,width)
     for col in (1,2): set_col_mode(compare,col,QtGui.QHeaderView.Stretch)
     stack=QtGui.QStackedWidget(); stack.addWidget(compare); cr.addWidget(stack,1)
@@ -982,7 +983,7 @@ def create_tab(host, fontlab, QtCore, QtGui):
         color=_nt_color('#1F1A1F') if i==1 else _nt_color('#988E97'); bg='#FFFFFF'
         w.setStyleSheet('QListWidget {background:'+bg+_nt_color(';alternate-background-color:#FBF1F8;color:')+color+_nt_color(';border:0;outline:0;font-size:12px;} QListWidget::item {padding:0 6px;border-bottom:1px solid #F0E5EC;} QListWidget::item:selected {background:#FBD7FF;color:#431E4C;}'))
         if i in (0,3):
-            width=38 if i==0 else status_width; h.setFixedWidth(width); w.setFixedWidth(width); w.setSizePolicy(QtGui.QSizePolicy.Fixed,QtGui.QSizePolicy.Fixed)
+            width=index_width if i==0 else status_width; h.setFixedWidth(width); w.setFixedWidth(width); w.setSizePolicy(QtGui.QSizePolicy.Fixed,QtGui.QSizePolicy.Fixed)
         eh.addWidget(h,1 if i in (1,2) else 0); edit_row.addWidget(w,1 if i in (1,2) else 0); edit_cols.append(w)
     editor=edit_cols[1]; editor.setDragDropMode(QtGui.QAbstractItemView.InternalMove); editor.setDefaultDropAction(QtCore.Qt.MoveAction); editor.setDragDropOverwriteMode(False); editor.setDragEnabled(True); editor.setAcceptDrops(True); editor.setDropIndicatorShown(True); editor.setSelectionMode(QtGui.QAbstractItemView.SingleSelection)
     edit_note=label(''); edit_note.setContentsMargins(14,6,14,6); cr.addWidget(edit_note); edit_note.hide()
@@ -1114,7 +1115,7 @@ def create_tab(host, fontlab, QtCore, QtGui):
                         for tag,a,b in d.get('pairs',[]):
                             if tag!=k or a not in visible or b not in visible: continue
                             aa,bb=visible[a]['members'],visible[b]['members']
-                            exp=engine.mapping_expectations(d,k,a,b,a,aa,bb)
+                            exp=engine.mapping_expectations(d,k,a,b,a,aa,bb,allow_aalt_naming=True)
                             if len(aa)!=len(bb) or any(e is None or e!=bb[i] for i,e in enumerate(exp) if i<len(bb)):
                                 issues.append('Linked classes need review')
                         if rule_status=='Unsupported rule': issues.append('Unsupported rule \u2014 manual review')
@@ -1192,7 +1193,7 @@ def create_tab(host, fontlab, QtCore, QtGui):
         _nt_ui(map_button, 'setText', _nt_tr('Sort in Classes') if valid and (tag,a,b) in d.get('pairs',[]) else _nt_tr('Open Classes'))
         map_button.setAccessibleName(str(q(map_button,'text','Open Classes')))
         if valid:
-            ac,bc=d['classes'][a],d['classes'][b]; am,bm=ac['members'],bc['members']; exp=engine.mapping_expectations(d,tag,a,b,a,am,bm)
+            ac,bc=d['classes'][a],d['classes'][b]; am,bm=ac['members'],bc['members']; exp=engine.mapping_expectations(d,tag,a,b,a,am,bm,allow_aalt_naming=True)
             n=sum(1 for i in range(max(len(am),len(bm))) if i>=len(am) or i>=len(bm) or (exp[i] is not None and exp[i]!=bm[i])); unknown=sum(e is None for e in exp)
             draft=(tag,a,b) not in d.get('pairs',[])
             short=('%d unaligned'%n if n else ('Manual review' if unknown else 'Aligned'))
@@ -1282,7 +1283,7 @@ def create_tab(host, fontlab, QtCore, QtGui):
         d=state['data']; key=selected(cl); state['class']=key; sync_browse_colors(cl)
         if not d or key not in d['classes']:
             if edit['key']: cancel_edit()
-            _nt_ui(ch, 'setText', _nt_tr('Select a class')); _nt_ui(cm, 'setText', ''); fill(compare,[]); combo_fill(pair_select,[]); combo_fill(write_select,[]); _nt_ui(pair_code, 'setText', _nt_tr('Select a class.')); return
+            _nt_ui(ch, 'setText', _nt_tr('Select a class')); _nt_ui(cm, 'setText', ''); fill(compare,[]); combo_fill(pair_select,[]); combo_fill(write_select,[]); _nt_ui(pair_code, 'setText', _nt_tr('Select a class.')); update_sync_button(); return
         if edit['key'] and edit['key']!=key: cancel_edit()
         c=d['classes'][key]; _nt_ui(ch, 'setText', '@'+c['name']); _nt_ui(cm, 'setText', class_group(c)+' \u00B7 %d ordered members \u00B7 Used in: '%len(c['members'])+(', '.join(c['used']) or 'Not referenced')); _nt_ui(cm, 'setToolTip', str(q(cm,'text',''))+'\n'+c.get('display_origin',c['origin'])); stack.setMinimumHeight(0)
         setup_class_links(key)
@@ -1426,7 +1427,7 @@ def create_tab(host, fontlab, QtCore, QtGui):
         out.extend(('Incomplete','Reader',w,3,None) for w in d['warnings'])
         for tag,a,b in dict.fromkeys(d['pairs']):
             if a not in visible or b not in visible:continue
-            aa,bb=visible[a]['members'],visible[b]['members']; ex=engine.mapping_expectations(d,tag,a,b,a,aa,bb)
+            aa,bb=visible[a]['members'],visible[b]['members']; ex=engine.mapping_expectations(d,tag,a,b,a,aa,bb,allow_aalt_naming=True)
             wrong=sum(1 for i in range(max(len(aa),len(bb))) if i>=len(aa) or i>=len(bb) or (ex[i] is not None and ex[i]!=bb[i])); uncertain=sum(e is None for e in ex)
             out.append(('Review' if wrong else 'Suggestion' if uncertain else 'Passed',tag,'@%s \u2192 @%s \u00b7 %d differences, %d uncertain'%(visible[a]['name'],visible[b]['name'],wrong,uncertain),1,(tag,a,b)))
         out.append(('Info','FEA prefix','%d language systems \u00b7 optional declarations'%len(engine.language_systems(d['prefix'])),3,None))
@@ -1801,6 +1802,13 @@ def create_tab(host, fontlab, QtCore, QtGui):
         font=active_font(); current=dict(d,names=set(str(n) for n in font.keys()))
         if manual_preview(current,tag)!=expected:raise ValueError('Draft changed. Review again.')
         engine.write_feature(font,tag,d['features'].get(tag),expected)
+    def commit_candidates(d,tag,selected_rules,link,expected):
+        font=active_font()
+        current=dict(d,names=set(str(n) for n in font.keys()))
+        draft=engine.feature_draft(current,tag,selected_rules,link)
+        if tag in state['draft_names']: draft=engine.with_stylistic_name(tag,draft,state['draft_names'][tag])
+        if draft!=expected:raise ValueError('Draft changed. Review again.')
+        engine.write_feature(font,tag,d['features'].get(tag),expected)
     def candidates():
         d=state['data']; tag=state['feature']
         if not d or not tag or tag not in state['feature_order']:return
@@ -1818,7 +1826,7 @@ def create_tab(host, fontlab, QtCore, QtGui):
             else:
                 new=engine.feature_draft(d,tag,selected_rules,link)
                 if tag in state['draft_names']: new=engine.with_stylistic_name(tag,new,state['draft_names'][tag])
-            confirm_text('Review '+tag,new,lambda:commit_manual(d,tag,new) if manual else engine.write_feature(active_font(),tag,d['features'].get(tag),new))
+            confirm_text('Review '+tag,new,lambda:commit_manual(d,tag,new) if manual else commit_candidates(d,tag,selected_rules,link,new))
         except Exception as exc:show_text('Review '+tag,str(exc))
     def auto_sort_rules():
         d=state['data']; tag=state['feature']
@@ -1923,7 +1931,7 @@ def create_tab(host, fontlab, QtCore, QtGui):
         other=combo_key(pair_select); tag=combo_key(write_select)
         previous=state['pairs'].get(key)
         state['pairs'][key]=other; state['write_to'][key]=tag
-        update_pair_note(); update_compare()
+        update_pair_note(); update_compare(); update_sync_button()
     def pair_changed(*args):
         key=state['class']; d=state['data']
         if state['building_links'] or not d or key not in engine.visible_classes(d):return
@@ -1947,7 +1955,7 @@ def create_tab(host, fontlab, QtCore, QtGui):
         d=state['data']; link=resolve_class_link(d,ref_key,target_key,tag)
         if not link: return [None]*len(ref)
         a,b,_=link
-        return engine.mapping_expectations(d,tag,a,b,ref_key,ref,target)
+        return engine.mapping_expectations(d,tag,a,b,ref_key,ref,target,allow_aalt_naming=True)
     def compare_rows(a,b,expected,expected_on_right=False):
         result=[]
         for i in range(max(len(a),len(b))):
@@ -2041,17 +2049,55 @@ def create_tab(host, fontlab, QtCore, QtGui):
             show_text('Empty class','Keep at least one glyph in the class.');return
         from collections import Counter
         added=list((Counter(new)-Counter(old)).elements()); removed=list((Counter(old)-Counter(new)).elements())
-        text='@'+c['name']+'\nBefore (%d): '%len(old)+' '.join(old)+'\nAfter (%d):  '%len(new)+' '.join(new)+'\n\nAdded: '+(' '.join(added) or '\u2014')+'\nRemoved: '+(' '.join(removed) or '\u2014')+'\n\nUsed in: '+', '.join(c['used'])+'\nOnly this Native OpenType class will be written. Existing feature code stays unchanged.'
+        text='@'+c['name']+'\nBefore (%d): '%len(old)+' '.join(old)+'\nAfter (%d):  '%len(new)+' '.join(new)+'\n\nAdded: '+(' '.join(added) or '\u2014')+'\nRemoved: '+(' '.join(removed) or '\u2014')+'\n\nUsed in: '+', '.join(c['used'])+'\nOnly this class and its existing Prefix declarations (if present) will be updated. Existing feature code stays unchanged.'
         if added or removed:
-            text+='\n\nKeep the native FontLab Classes panel open with one OpenType class selected and filters cleared. NghiaType will select the target class and commit through the native editor. Check linked mappings before compiling: membership changes can change substitution or class lengths. Reference classes are not changed.'
+            text+='\n\nNghiaType opens Classes and selects the target automatically. Clear native filters if the target is hidden. Check linked mappings before compiling: membership changes can change substitution or class lengths. Reference classes are not changed.'
         confirm_text('Review class members',text,lambda:engine.write_native_order(active_font(),c['name'],old,new,fontlab))
+    def update_sync_button():
+        d=state['data']; link=resolve_class_link(d or {},state['class'],combo_key(pair_select),combo_key(write_select))
+        sync_button.setEnabled(bool(link and link[2] and not edit['key']))
+    def sync_class_members():
+        key=state['class']; other=combo_key(pair_select); tag=combo_key(write_select)
+        try:
+            # Glyphs may have been created since the last Feature Desk scan.
+            d=engine.snapshot(active_font(),fontlab)
+            link=resolve_class_link(d,key,other,tag)
+            if not link or not link[2]:
+                show_text(_nt_tr('Class Sync'),_nt_tr('Choose an existing linked class pair.')); return
+            a,b,_=link
+            plan=engine.class_sync_plan(d,tag,a,b)
+        except Exception as exc: show_text(_nt_tr('Class Sync'),str(exc)); return
+        na,nb=d['classes'][a]['name'],d['classes'][b]['name']
+        text='@'+na+'  →  @'+nb+'  ·  '+tag+'\n\n'+_nt_tr('%d new pairs')%len(plan['added'])+'\n'
+        text+='\n'.join('%s  →  %s'%p for p in plan['added'])
+        text+='\n\n'+_nt_tr('Glyph inventory: %d · Matched families: %d · Already in both classes: %d')%(len(d['names']),len(plan['families']),len(plan['existing']))
+        if plan['families']:
+            text+='\n'+'\n'.join('%s  →  %s'%p for p in plan['families'])
+        else:
+            text+='\n'+_nt_tr('No matching Vietnamese vowel or ligature base pairs in these classes.')
+        if plan['missing']:
+            text+='\n\n'+_nt_tr('Incomplete pairs: %d (glyphs not found in the font)')%len(plan['missing'])
+            if not plan['added']:
+                for p,q,has_p,has_q in plan['missing']:
+                    text+='\n%s%s  →  %s%s'%(p,'' if has_p else ' ['+_nt_tr('Missing')+']',q,'' if has_q else ' ['+_nt_tr('Missing')+']')
+        if plan['skipped']:
+            text+='\n\n'+_nt_tr('Existing or conflicting pairs — skipped:')+'\n'+'\n'.join('%s  →  %s'%p for p in plan['skipped'])
+        if not plan['added']:
+            show_text(_nt_tr('Class Sync'),text); return
+        text+='\n\n'+_nt_tr('Both classes will be extended in the same order. Existing members and feature code stay unchanged.')
+        counts=engine.class_prefix_counts(d['prefix'],(na,nb))
+        for name in (na,nb):
+            text+='\n@'+name+': '+(_nt_tr('Native + Prefix') if counts[name] else _nt_tr('Native only'))
+        text+='\n'+_nt_tr('Classes opens automatically. Clear native filters if the target is hidden.')
+        confirm_text(_nt_tr('Class Sync'),text,lambda:engine.write_class_sync(active_font(),d,tag,a,b,plan,fontlab,QtGui))
+    sync_button=button(_nt_tr('Class Sync'),sync_class_members); set_system_icon(sync_button,'\uE895',_nt_color('#5A3364'),16); _nt_ui(sync_button,'setToolTip',_nt_tr('Add existing Vietnamese accented pairs to both linked classes.')); inline_tools.addWidget(sync_button)
     copy_button=button(_nt_tr('Copy members'),copy_members); set_system_icon(copy_button,'\uE8C8',_nt_color('#5A3364'),16); inline_tools.addWidget(copy_button)
     edit_button=button(_nt_tr('Edit order'),start_edit,True); set_system_icon(edit_button,'\uE70F','#FFFFFF',16); inline_tools.addWidget(edit_button); edit_buttons=[]
     for name,fn in [('Auto Align',align_inline),('Cancel',cancel_edit),('Review order',review_order)]:
         w=button(name,fn,name=='Review order');
         if name=='Review order': set_system_icon(w,'\uE8FB','#FFFFFF',16)
         inline_tools.addWidget(w); edit_buttons.append(w)
-    for w in [copy_button,edit_button]+edit_buttons:
+    for w in [sync_button,copy_button,edit_button]+edit_buttons:
         # Override the host's vertical QSS padding, which can make buttons
         # taller than a neighbouring fixed-height frame after style polish.
         action_control(w,w is edit_button or w is edit_buttons[-1])
@@ -2063,7 +2109,7 @@ def create_tab(host, fontlab, QtCore, QtGui):
     for name,fn in [('Undo',undo_inline),('Redo',redo_inline),('Add glyph\u2026',add_inline),('Add missing\u2026',add_expected),('Remove selected',remove_inline),('Copy members',copy_members)]:
         act=QtGui.QAction(name,editor); act.triggered.connect(lambda checked=False, callback=fn:callback()); editor.addAction(act); editor_actions.append(act)
     def update_edit_buttons():
-        active=bool(edit['key']); edit_button.setVisible(not active); copy_button.setVisible(not active)
+        active=bool(edit['key']); edit_button.setVisible(not active); copy_button.setVisible(not active); sync_button.setVisible(not active); update_sync_button()
         for w in edit_buttons: w.setVisible(active)
         edit_buttons[0].setVisible(active and bool(pair_for(edit['key'])))
     update_edit_buttons()

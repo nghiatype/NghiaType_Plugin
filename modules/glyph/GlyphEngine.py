@@ -19,6 +19,10 @@ _latin_spec = _latin_import.spec_from_file_location('_nghiatype_latin', _latin_o
 latin = _latin_import.module_from_spec(_latin_spec)
 _latin_spec.loader.exec_module(latin)
 
+_lig_spec = _latin_import.spec_from_file_location('_nghiatype_ligature_names', _latin_os.path.join(_latin_os.path.dirname(_latin_os.path.dirname(_latin_os.path.abspath(__file__))), 'LigatureNames.py'))
+ligature = _latin_import.module_from_spec(_lig_spec)
+_lig_spec.loader.exec_module(ligature)
+
 ENGINE_VERSION = '1.9.5 Glyph Studio module 2'
 VALID_NAME = re.compile(r'^[A-Za-z_][A-Za-z0-9_.-]*$')
 TONE_MARKS = (('', ''), ('grave', '\u0300'), ('acute', '\u0301'),
@@ -1302,6 +1306,8 @@ def gui_apply_base(preview, selected_targets=None):
 
 
 def gui_apply(preview, selected_targets=None):
+    if isinstance(preview, dict) and preview.get('mode') == 'ligatures':
+        return gui_apply_ligatures(preview, selected_targets)
     if isinstance(preview, dict) and preview.get('mode') == 'base':
         return gui_apply_base(preview, selected_targets)
     """Explicit Apply, no Save. Stops on first native error; re-scan is unlocked."""
@@ -1400,3 +1406,166 @@ def gui_apply(preview, selected_targets=None):
                     changed=changed, error=str(exc))
     log.append('PASS %d/%d; inspect diacritic positioning before saving' % (passed, len(todo)))
     return dict(ok=True, partial=passed, expected=len(todo), log='\n'.join(log), changed=changed)
+
+
+# Ligatures use independent, unencoded target names and the existing direct
+# native recipe builder. No Unicode assignments or class/feature writes.
+def ligature_families(names):
+    return ligature.families(names)
+
+
+def ligature_recipe(base, vowel, accent, tone, inv, tone_style):
+    # Use selected vowel case rather than the first glyph of a mixed-case ligature.
+    style = 'case_auto' if tone_style == 'auto' else tone_style
+    recipe = make_recipe(vowel, accent, tone, inv, style)
+    tokens = parse_direct(recipe, vowel)
+    return direct_recipe([base] + tokens[1:])
+
+
+def _ligature_direct_refs(ly):
+    parts = []
+    def walk(shape, depth=0):
+        if depth > 10:
+            raise RuntimeError('Component nesting exceeded')
+        if value(shape, 'isComponent', False):
+            name = value(value(shape, 'shapeData', None), 'componentGlyph', None)
+            if not name:
+                raise RuntimeError('Missing component reference')
+            parts.append(str(name))
+        elif value(shape, 'isComposite', False):
+            for child in value(shape, 'includesList', ()) or ():
+                walk(child, depth + 1)
+        else:
+            raise RuntimeError('Unexpected non-component artwork')
+    try:
+        for shape in value(ly, 'shapes', ()) or ():
+            walk(shape)
+        return parts
+    except Exception:
+        return None
+
+
+def _ligature_verified(ly, base_layer, recipe, base):
+    if ly is None or base_layer is None or not value(ly, 'autoLayer', False):
+        return False
+    if value(ly, 'recipe', '') != recipe or _ligature_direct_refs(ly) != parse_direct(recipe, base):
+        return False
+    try:
+        return abs(float(value(ly, 'advanceWidth')) - float(value(base_layer, 'advanceWidth'))) <= 1.0
+    except (TypeError, ValueError):
+        return False
+
+
+def _ligature_rows(pkg, inv, families, masters, tone_style):
+    rows = []
+    seen = set()
+    # Resolve artwork per selected master once, including suffixed/stacked marks.
+    mark_names = {n for n in inv if _mark_identity(n)}
+    ready = {m: {n for n in mark_names if value(layer(glyph(pkg,n),m), 'shapes', ())} for m in masters}
+    for base, label in families:
+        valid = {'%d · %s' % (i + 1, v): i for i, v in ligature.positions(base)}
+        if base not in inv or label not in valid:
+            raise RuntimeError('Invalid ligature family: ' + base)
+        for target, vowel, accent, tone in ligature.variants(base, valid[label]):
+            if target in seen:
+                continue
+            seen.add(target)
+            tg = glyph(pkg, target)
+            # Horn + tone must inherit the actual horned ligature, as in
+            # Base Diacritics. The designer may refine its artwork/anchors.
+            recipe_base, recipe_accent = base, accent
+            if accent == 'horn' and tone:
+                tokens, suffix = ligature.parts(base)
+                parts = list(tokens)
+                parts[valid[label]] = vowel + 'horn'
+                recipe_base = '_'.join(parts) + suffix
+                recipe_accent = ''
+            per_master, notes, proposals = {}, [], {}
+            for m in masters:
+                recipe = ligature_recipe(recipe_base, vowel, recipe_accent, tone, ready[m], tone_style)
+                tokens = parse_direct(recipe, recipe_base)
+                proposals[m] = recipe
+                bl = layer(glyph(pkg, recipe_base), m)
+                tl = layer(tg, m)
+                missing = [n for n in tokens[1:] if n not in ready[m]]
+                if recipe_base != base and not value(bl, 'shapes', ()):
+                    state, why = 'REVIEW', 'Build and prepare horn base first: ' + recipe_base
+                elif not value(bl, 'shapes', ()):
+                    state, why = 'REVIEW', 'Missing ligature artwork'
+                elif missing:
+                    state, why = 'REVIEW', 'Missing mark artwork: ' + ', '.join(missing)
+                elif tg is not None and unicodes_of(tg):
+                    state, why = 'REVIEW', 'Encoded target preserved'
+                elif _ligature_verified(tl, bl, recipe, recipe_base):
+                    state, why = 'MATCHING', ''
+                elif tl is None or fresh_layer(tl) or (value(tl, 'recipe', '') == recipe and value(tl, 'autoLayer', False) and not value(tl, 'shapes', ())):
+                    state, why = 'FILL_BLANK', ''
+                else:
+                    state, why = 'REVIEW', 'Existing artwork or recipe preserved'
+                if vowel == 'i' and tone and tone != 'dotbelow':
+                    why = (why + '; ' if why else '') + 'Check dotless i artwork before building'
+                if why:
+                    notes.append(m + ': ' + why)
+                per_master[m] = dict(status=state, reason=why, old=value(tl, 'recipe', '') or '', recipe=recipe)
+            states = {d['status'] for d in per_master.values()}
+            status = ('REVIEW' if 'REVIEW' in states else 'MATCHING' if states == {'MATCHING'} else 'CREATE_TARGET' if tg is None else 'FILL_BLANK')
+            rows.append(dict(base=base, alt=label, source=recipe_base, target=target, status=status,
+                             proposal=proposals[masters[0]], proposals=proposals, layers=per_master,
+                             language_tags=('VI',), reason='; '.join(notes), old=per_master[masters[0]]['old']))
+    return rows
+
+
+def gui_preview_ligatures(families, all_masters=True, tone_style='auto', **unused):
+    if not families or not valid_tone_style(tone_style):
+        raise RuntimeError('Select a ligature family and valid mark style')
+    families = [tuple(f) for f in families]
+    if len(set(families)) != len(families):
+        raise RuntimeError('Duplicate ligature family')
+    _, font, pkg = _font_context()
+    inv = glyph_names(font)
+    masters = selected_masters(pkg, glyph(pkg, families[0][0]), all_masters)
+    rows = _ligature_rows(pkg, inv, families, masters, tone_style)
+    watched = {r['base'] for r in rows} | {r['source'] for r in rows} | {r['target'] for r in rows} | {n for r in rows for recipe in r['proposals'].values() for n in parse_direct(recipe, r['source'])[1:]}
+    return dict(ok=True, mode='ligatures', language='vi', families=families, rows=rows,
+                eligible=len(writable(rows, False)), masters=masters, all_masters=all_masters,
+                tone_style=tone_style, allow_source_link=False, create_sources=False,
+                filename=str(value(pkg, 'fileName', '') or 'Unsaved font'),
+                font_identity=identity(font, pkg), names=frozenset(inv),
+                protected={n:glyph_signature(glyph(pkg,n)) for n in watched})
+
+
+def gui_apply_ligatures(preview, selected_targets=None):
+    if not preview.get('ok'):
+        raise RuntimeError('Scan Ligature Diacritics before Apply')
+    fl, font, pkg = _same_doc(preview['font_identity'])
+    masters = selected_masters(pkg, glyph(pkg, preview['families'][0][0]), preview['all_masters'])
+    if masters != tuple(preview['masters']):
+        raise RuntimeError('Master selection changed; Scan again')
+    rows = _ligature_rows(pkg, glyph_names(font), preview['families'], masters, preview['tone_style'])
+    if rows != preview['rows'] or {n:glyph_signature(glyph(pkg,n)) for n in preview['protected']} != preview['protected']:
+        raise RuntimeError('Relevant glyphs changed since Scan; Scan again')
+    todo = _chosen_rows(rows, False, selected_targets)
+    changed, passed, log = [], 0, ['Ligature Diacritics | %d targets' % len(todo)]
+    try:
+        for row in todo:
+            _, _, pkg = _same_doc(preview['font_identity'])
+            name, base = row['target'], row['source']
+            if glyph(pkg, name) is None:
+                _ensure_new_glyph(fl, pkg, name)
+            changed.append(name)
+            for m in masters:
+                recipe = row['proposals'][m]
+                if row['layers'][m]['status'] != 'MATCHING':
+                    _build_base_layer(preview['font_identity'], name, m, recipe, base)
+                _, font, pkg = _same_doc(preview['font_identity'])
+                if not _ligature_verified(layer(glyph(pkg,name),m), layer(glyph(pkg,base),m), recipe, base):
+                    raise RuntimeError('Component/width readback failed: %s [%s]' % (name,m))
+            if _raw_codes(font,name):
+                raise RuntimeError('Unexpected Unicode on ligature: ' + name)
+            passed += 1
+            log.append('PASS ' + name)
+    except Exception as exc:
+        log.append('STOP: ' + str(exc))
+        return dict(ok=False, partial=passed, expected=len(todo), changed=changed, log='\n'.join(log), error=str(exc))
+    log.append('Inspect anchor placement before saving. No class or feature changes.')
+    return dict(ok=True, partial=passed, expected=len(todo), changed=changed, log='\n'.join(log))

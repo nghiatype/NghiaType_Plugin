@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-#FLM: NghiaType Plugin 2.1.5
+#FLM: NghiaType Plugin 2.2.1
 """NghiaType Tools V3: consolidated Native and OpenType kerning workflow.
 
 PythonQt / FontLab 8 (FL9 support remains experimental).
@@ -47,7 +47,7 @@ import traceback
 import unicodedata
 
 
-PUBLIC_VERSION = "2.1.5"
+PUBLIC_VERSION = "2.2.1"
 RELEASE_DATE = "03.12.2026"
 SHELL_VERSION = PUBLIC_VERSION
 NATIVE_GUI_FILENAME = "NativeUI.py"
@@ -6286,7 +6286,8 @@ def start_gui(fontlab, QtCore, QtGui):
             self.render_native_glyphs()
 
         def set_native_language_tags(self, row, name):
-            tags = tuple(self.native_snapshot.get('language_tags', {}).get(name.split('.',1)[0], ()))
+            tag_map = self.native_snapshot.get('language_tags', {})
+            tags = tuple(tag_map.get(name, tag_map.get(name.split('.',1)[0], ())))
             self.components.inline_language_tags(self.native_glyph_table, row, 1, name, tags, QtCore, QtGui, M3_LIGHT, self.ui_font_family)
 
         def render_native_glyphs(self):
@@ -6317,9 +6318,9 @@ def start_gui(fontlab, QtCore, QtGui):
                     codepoints = self.native_unicode_map.get(glyph, ())
                     _nt_ui(row, 'setText', 2, describe_unicode_components(codepoints))
                     _nt_ui(row, 'setText', 3, format_unicode_values(codepoints))
-                    origin = self.native_snapshot["origin"].get(
+                    origin = self.native_snapshot["origin"].get(glyph, self.native_snapshot["origin"].get(
                         glyph.split(".", 1)[0], (None, "name")
-                    )[1]
+                    ))[1]
                     try:
                         _nt_ui(row, 'setToolTip', 
                             1, (
@@ -6327,6 +6328,7 @@ def start_gui(fontlab, QtCore, QtGui):
                                     format_unicode_values(codepoints),
                                     describe_unicode_components(codepoints),
                                     "Unicode-backed proposal" if origin == "unicode"
+                                    else "Ligature family proposal" if origin == "ligature"
                                     else "Name-only proposal / not authorized for Apply"
                                 )
                             )
@@ -6493,7 +6495,7 @@ def start_gui(fontlab, QtCore, QtGui):
                 return names
             tags = self.native_snapshot.get('language_tags', {})
             return tuple(name for name in names if self.native_core.latin.tags_match_group(
-                tags.get(name.split('.', 1)[0], ()), self.native_language))
+                tags.get(name, tags.get(name.split('.', 1)[0], ())), self.native_language))
 
         def update_native_language_counts(self):
             snap = self.native_snapshot
@@ -6501,7 +6503,7 @@ def start_gui(fontlab, QtCore, QtGui):
             names = [name for group in snap['safe_all'].values() for name in group] if snap else []
             for code, (button, label) in self.native_language_buttons.items():
                 count = sum(self.native_core.latin.tags_match_group(
-                    tags.get(name.split('.', 1)[0], ()), code) for name in names)
+                    tags.get(name, tags.get(name.split('.', 1)[0], ())), code) for name in names)
                 text = '%s (%s)' % (label, count if snap is not None else '--')
                 self.components.language_filter_button(button, text, QtGui, theme,
                                                        self.ui_font_family, M3_LIGHT)
@@ -6530,7 +6532,8 @@ def start_gui(fontlab, QtCore, QtGui):
                     names = self.native_scope_names(key)
                     if query.startswith('lang:'):
                         tag = query[5:].strip().upper()
-                        visible = any(tag in self.native_snapshot.get('language_tags', {}).get(glyph.split('.',1)[0], ())
+                        tag_map = self.native_snapshot.get('language_tags', {})
+                        visible = any(tag in tag_map.get(glyph, tag_map.get(glyph.split('.',1)[0], ()))
                                       for glyph in names)
                     else:
                         visible = (not query or query in key.casefold()

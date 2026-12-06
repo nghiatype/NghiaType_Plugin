@@ -190,7 +190,7 @@ def scan_native(fontlab, core):
             tags = tuple(dict.fromkeys(t for cp in cps for t in core.latin.tags(cp)))
         except Exception:
             tags = ()
-        language_tags[name] = tags or core.latin.name_tags(name)
+        language_tags[name] = tags or (("VI",) if core.ligature.positions(origin[name][0]) else core.latin.name_tags(name))
     return {
         "font_path": path,
         "master": master,
@@ -222,7 +222,7 @@ def selected_preview(core, snap, pairs):
     issues = snap["issues"] + selection_issues
     name_only = sorted(
         glyph for names in selected.values() for glyph in names
-        if snap["origin"].get(glyph.split(".", 1)[0], (None, "name"))[1] == "name"
+        if snap["origin"].get(glyph, snap["origin"].get(glyph.split(".", 1)[0], (None, "name")))[1] == "name"
     )
     token = core.plan_token(
         snap["font_path"], snap["master"], snap["groups"], snap["pairs"],
@@ -1109,12 +1109,13 @@ def start_gui(fontlab, core, QtCore, QtGui):
                              else QtCore.Qt.Unchecked)
                     row.setCheckState(0, state)
                     _nt_ui(row, 'setText', 1, glyph)
-                    provenance = self.snap["origin"].get(
+                    provenance = self.snap["origin"].get(glyph, self.snap["origin"].get(
                         glyph.split(".", 1)[0], (None, "name")
-                    )[1]
+                    ))[1]
                     try:
                         _nt_ui(row, 'setToolTip', 
                             1, _nt_tr("Detected by Unicode") if provenance == "unicode"
+                            else _nt_tr("Ligature family proposal") if provenance == "ligature"
                             else _nt_tr("Name-only candidate (Apply will be blocked)")
                         )
                     except Exception:

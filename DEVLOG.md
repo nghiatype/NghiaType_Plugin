@@ -4,6 +4,122 @@ This document preserves the historical development record, from Vietnamese Kerni
 
 Tài liệu giữ nguyên lịch sử phát triển từ Vietnamese Kerning Assistant đến plugin đa module hiện tại. Các ghi chú Alpha/Beta phản ánh từng giai đoạn, không nhất thiết là hành vi của bản hiện hành.
 
+## 06 December 2026 — NghiaType Plugin 2.2.1
+
+**Feature release — Ligature Sync and paired Class Sync. / Bản cập nhật — đồng bộ ligature và cặp class OpenType.**
+
+### English
+
+- Feature Desk proposes missing Vietnamese accented ligature substitutions in authored literal `liga` and `dlig` features. Class Sync extends existing paired substitution classes with complete glyph pairs in matching order, preserving existing rules and custom suffixes.
+- Automatically activate the native Classes panel at Apply; write both native memberships, synchronize existing explicit Prefix declarations where needed, and verify ordered readback. Attempt restoration on failure; this is not an atomic host transaction. No automatic compilation or save.
+- Correct class index widths, custom suffix alignment and Adobe production-name status comparisons without renaming glyphs. Status matching does not change Auto Align or class proposal policy.
+- Designer reported `liga`/`dlig` working, both native aalt classes extended from 15 to 39 members with corresponding Prefix visible after Compile, and the final Adobe Name Status Test working. Native-only writeback, interrupted-write restoration, and exhaustive save/reopen and shaping checks have not been separately confirmed. No further runtime tests requested for this promotion.
+- Release promotion changes only version metadata and documentation from the final Adobe Name Status Test. Release tag: `v2.2.1`; asset: `NghiaTypePlugin-2.2.1.7z`.
+
+### Tiếng Việt
+
+- Feature Desk đề xuất rule ligature có dấu còn thiếu trong `liga`/`dlig` trực tiếp. Class Sync thêm cặp glyph đầy đủ vào hai class cùng thứ tự, giữ nguyên rule và hậu tố.
+- Tự mở và chọn Native Classes khi Apply; ghi cả hai class, đồng bộ khai báo Prefix đã có khi cần và kiểm tra thứ tự. Thử hoàn nguyên nếu lỗi, không phải giao dịch nguyên tử. Không tự compile/save.
+- Sửa chiều rộng cột số thứ tự, cảnh báo hậu tố tùy chỉnh và tên Adobe production; không đổi tên glyph, Auto Align hay logic đề xuất cặp.
+- Designer xác nhận liga/dlig hoạt động, hai class aalt tăng từ 15 lên 39, Prefix hiển thị tương ứng sau Compile, bản Adobe Name Status Test cuối hoạt động. Chưa xác nhận riêng native-only, khôi phục khi ghi lỗi, hoặc kiểm tra đầy đủ save/reopen và shaping. Không yêu cầu designer test lại khi chốt bản này.
+- Chỉ cập nhật metadata và tài liệu từ bản test cuối. Tag `v2.2.1`; gói `NghiaTypePlugin-2.2.1.7z`.
+
+## 06 December 2026 — Adobe production-name status (local 2.2.1 test)
+
+- Designer reported warnings when comparing classes in an imported OTF using Adobe production names (e.g. `uni1EBB`, `uni1EF4`), and the feature-list warning could persist even when the linked badge showed Aligned. Display-only `aalt` comparison now uses the shared Latin name repertoire to recognize equivalent friendly and Unicode production stems, retaining case, tone, ordered ligature components and different suffixes. Only unique candidate mappings are recognized; arbitrary generated names or ambiguous candidates remain uncertain. Independent feature evidence retains priority.
+- Use the same display policy in the Features list, linked alignment badge, Classes comparison and Validation. No changes to Class Sync proposals, Native + Prefix writer, Auto Align, glyph names or font data. Other legitimate parser warnings remain visible.
+- Tiếng Việt: nhận diện tên Adobe `uniXXXX` / `uXXXX` và tên thân thiện khi đánh giá trạng thái aalt. Giữ nguyên tên thực trong font, phân biệt hoa thường và dấu; đồng nhất kiểm tra hiển thị giữa Features, Classes và Validation. Không thay đổi writer hoặc Auto Align.
+- Offline: 382 unit tests passed (8 new alias/status cases). Imported OTF UI remains to be checked in FontLab. Internal version remains 2.2.0.
+
+## 06 December 2026 — Class comparison status (local 2.2.1 test)
+
+- Designer confirmed that the Native + Prefix writer extended both native classes from 15 to 39 members, and both Prefix declarations showed the extended membership after manual Compile. Feature Desk listed 39 included mappings with no missing candidates. Class Compare nevertheless displayed manual-review icons for valid `.001` alternates.
+- For display only, the `aalt` mapping check now recognizes a unique alternate with the same exact glyph stem and a different suffix (including custom suffixes and ligatures). Independent feature evidence retains priority. Ambiguous, unrelated or misordered names remain reviewable. Both Classes comparison directions and the Features linked-alignment badge share the check. Naming is a heuristic, not proof of design intent; Auto Align retains its stricter independent-evidence rule.
+- Tiếng Việt: sửa cảnh báo đối chiếu tên alternate `.001` và hậu tố tùy chỉnh trong Classes/Features. Không thay đổi Class Sync writer, Auto Align, Prefix, kerning hoặc tính năng khác.
+- Offline: 374 unit tests passed, including 8 new display-status regressions. FontLab runtime display still requires designer verification. Internal version remains 2.2.0.
+
+## 06 December 2026 — Native + Prefix class transaction (local 2.2.1 test)
+
+- Designer confirmed by manual FontLab testing that classes with explicit PREFIX declarations require both native and FEA edits; native-only classes do not. The exported TAN WAVERLY test FEA contained a 39-member `@aalt` and 15-member `@aalt2` after the interrupted writer, despite subsequent native 15/15 readback. The font compiled again after the designer repaired the explicit Prefix.
+- Class Sync and the shared native membership writer now preflight both target memberships and any existing literal Prefix declarations, commit all native memberships first, then synchronize only existing target class bodies with `fgOTLayout.set_prefix()` if required. No class declarations are added to native-only fonts, unrelated feature code is retained, and no automatic compile or save is performed. Check final ordered native, package, and Prefix readback; attempt restoration of touched memberships and explicit Prefix on any failure, including a mutation followed by an exception. A failed restoration is reported explicitly; this is not an atomic FontLab transaction.
+- Special case: the user's API log exposed six complete identical disabled classes blocks while the exported FEA contained a single explicit OT class block. When the entire Prefix consists of identical complete blocks repeated once per feature, send a single block to the common-prefix setter, allowing the known repeated API view on readback. This serialization assumption remains unverified on FL8; nonidentical blocks and unrelated text are not collapsed. Existing native panel activation is preserved.
+- Expand the class index column from 38 to 64 pixels in Compare and Edit order. Class Sync preview reports Native only / Native + Prefix per class. Existing pair recognition, feature sync, kerning and other workspaces are unchanged.
+- Tiếng Việt: ghi đủ hai class native rồi đồng bộ các khai báo Prefix đã tồn tại; không tự tạo Prefix cho class native-only. Kiểm tra thứ tự và thử khôi phục khi lỗi. Chỉ rút gọn view Prefix lặp khi toàn bộ block trùng và số lần lặp bằng số feature. Bản này chưa được kiểm chứng thực tế trong FontLab. Tăng chiều rộng cột số thứ tự lên 64 px.
+- Offline: 366 tests passed, including 16 new fake-host transaction/Prefix cases. Internal version remains 2.2.0 for runtime testing; not a stable release.
+
+## 06 December 2026 — Native class row refresh (local 2.2.1 test)
+
+- Designer reported `Cannot identify one visible native class list with the selected row.` The previous writer inferred the class list from exactly one selected item, including after commit. Resolve the known FL8 `listClasses` widget by its unique visible target row instead; allow an empty selection only when the current row and verified editor agree. Locate the next target independently of the old selection. Reject ambiguous rows, a mismatching current row or other selected rows before editing or signal commit.
+- After successful native/package/FEA readback, no longer require the old editor or selection to survive a native UI refresh. Keep the snapshot verification, repeated-mirror checks and pending-text protection. No changes to class proposals, feature rules, other workspaces, compile or save.
+- Tiếng Việt: dùng danh sách native `listClasses` đã xác minh trong probe, không phụ thuộc vào đúng một dòng được highlight; vẫn kiểm tra dòng hiện hành và editor trước khi ghi. Sau khi readback dữ liệu thành công, không báo lỗi chỉ vì UI làm mới. Nếu ghi bị gián đoạn, kiểm tra lại cả hai class trước khi compile/save.
+- Offline: 350 tests passed, including 9 simulated row-refresh/selection/commit cases. Exact FontLab runtime cause and integrated fix remain to be verified. Internal version remains 2.2.0.
+
+## 06 December 2026 — Repeated identical FEA class mirrors (local 2.2.1 test)
+
+- Designer's read-only probe reported six identical declarations each for aalt and aalt2, all matching the ordered 15-member native groups. The shared UI membership writer previously required exactly one mirror, rejecting this before editing. Accept one or more active declarations only if every ordered member list matches the native group. Ignore commented-out declarations; compare all other prefix text, mirror count and placement, other groups, feature code, kerning and glyph names after commit. No prefix normalization, deletion, manual FEA writes or retries. Stop on a missing, conflicting or stale mirror.
+- Update class membership review guidance to reflect automatic panel activation. Class Sync lists missing-pair details when no additions are available; otherwise report the missing count without the long list. Existing pairing, preview/apply, writer route and other modules remain unchanged.
+- Tiếng Việt: chấp nhận nhiều mirror FEA nếu toàn bộ danh sách và thứ tự khớp class gốc; giữ nguyên số khai báo, kiểm tra readback, không tự xóa prefix. Thu gọn report thiếu cặp nếu vẫn có cặp để thêm, bỏ yêu cầu chọn class thủ công.
+- Offline: 341 unit tests passed, including 11 mirror regression cases. Actual FL8 post-commit mirror synchronization and paired class writes still need runtime verification. Internal version remains 2.2.0.
+
+## 06 December 2026 — Automatic native Classes activation (local 2.2.1 test)
+
+- Designer's FL8.4.3 Activation Probe V2 confirmed `actionGroupsPanel` opens the hidden native panel, and selecting an existing row in `listClasses` activates the editable membership field with exact package readback. Font snapshot unchanged during the probe; no membership write was attempted by the probe.
+- Reuse that path only at Apply, for Class Sync preflight and the shared native membership writer. Do not toggle an already visible panel. Handle an empty editor with a default current row, and verify target selection, membership and snapshots before editing. Keep original commit and readback logic. Stop on a filtered/ambiguous class, pending text, unavailable action or changed font state; manual Classes opening/selection remains a fallback. No automatic compile/save or unrelated UI changes.
+- Tiếng Việt: tự mở bảng Classes gốc và chọn class đích khi Apply; giữ nguyên writer và kiểm tra dữ liệu. Nếu bảng đang lọc hoặc có nội dung chỉnh sửa chưa xác nhận, báo lỗi để designer xử lý. Không tự đóng panel, compile hay save.
+- Offline: 330 unit tests passed (including 10 simulated activation cases). Integrated writer runtime still needs FontLab testing. Internal version remains 2.2.0.
+
+## 03 December 2026 — Class Sync live inventory and zero-pair diagnostics (test)
+
+- Read the active font again when opening Class Sync, rather than use potentially stale scan data. Report matched base families, existing pairs and missing glyphs on each side, including zero-result previews. No change to pairing or native writer policy. The reported zero-pair case has not been reproduced with the designer's actual font; this test distinguishes stale inventory from absent glyphs or unsupported base mappings.
+- Tiếng Việt: đọc lại font khi bấm Class Sync; hiển thị họ glyph và cặp thiếu theo từng phía. Không thay đổi writer hoặc module khác. Chờ xác minh FontLab thực tế.
+
+## 03 December 2026 — Class Sync (local 2.2.1 development test)
+
+- Feature Desk / Classes adds Class Sync for an existing ordered native class-to-class substitution. Expand matching Vietnamese vowel stems or ligature sequences while preserving the case and suffix of each side. Append complete pairs in identical order; existing members and feature text stay unchanged. Skip missing, already mapped, half-present or conflicting pairs; other class references require manual review.
+- Preview then Apply using the existing Native Classes panel membership writer. Both classes and UI targets are checked before the first write; each write is verified. Native writes are sequential, not atomic; an interrupted write reports the verified class(es) and requires checking both classes before compile/save. No automatic save, compile, glyph creation or unrelated module changes.
+- Tiếng Việt: Class Sync trong Feature Desk / Classes bổ sung các cặp glyph có dấu đã tồn tại vào cả hai class đúng thứ tự, giữ nguyên hậu tố và mã feature. Mở bảng Classes gốc của FontLab, chọn một class và bỏ lọc. Nếu ghi bị gián đoạn, kiểm tra lại cả hai class trước khi compile/save.
+- Offline: 317 unit tests passed (including simulated native writer success and failure). Real FontLab UI/writeback and shaping still need validation. Internal version remains 2.2.0.
+
+## 03 December 2026 — Ligature Sync (local 2.2.1 development test)
+
+- Feature Desk now proposes Vietnamese accented ligature substitutions in the existing Missing filter for authored, flat literal `liga` and `dlig` rules. Reuse shared ligature family names and all twelve base vowels; preserve source-token and output suffixes, and match the exact vowel position. Require existing source and destination glyph names. The authored feature takes precedence over name-based discovery for its accented family.
+- Preserve existing rule text, comments, other features and the explicit review/Apply workflow. Skip duplicate or conflicting sources, contextual/class/lookup/script-scoped or auto-generated features; use the existing long-first insertion and native feature readback. Check selected glyph names again at Apply. Does not create glyphs, compile or save fonts. No new UI layout or unrelated module changes.
+- Tiếng Việt: Feature Desk tự đề xuất rule ligature có dấu còn thiếu trong `liga`/`dlig` dựa trên rule gốc có sẵn. Dùng bộ tên glyph tiếng Việt chung, giữ hậu tố, kiểm tra glyph tồn tại, không ghi đè rule cũ. Xem Missing và chọn Apply; các feature phức tạp cần xử lý thủ công. Không tự compile/save.
+- Offline: 305 unit tests passed; FontLab runtime, feature compilation and shaping still require designer validation. Internal version stays at 2.2.0 until release promotion.
+
+## 03 December 2026 — NghiaType Plugin 2.2.0
+
+**Feature release — Ligature Diacritics. / Bản cập nhật — tạo ligature có dấu.**
+
+### English
+
+- Accent Composer adds Ligature Diacritics for Vietnamese vowels in underscore-separated Latin ligatures, preserving the source artwork, suffixes, designer anchors and advance width. Direct recipes quote underscore-containing names, support both stacked-mark spellings and available `.case` marks. New ligatures remain unencoded.
+- Horned ligature tone variants inherit the actual horned source: e.g. `Ohornacute_N` uses `'Ohorn_N'+acutecomb`. Prepare missing horned artwork and Scan again before generating tones. Applies to both cases and O/U at any supported position.
+- Kern Sync recognizes accented ligature families with an exact existing base and suffix, proposing class membership while retaining conflict checks and explicit Apply. No automatic OpenType feature rules or anchor placement. Multi-vowel selections determine target names; actual placement follows existing anchors; dotless-i artwork must be prepared where needed.
+- Designer reported the Ligature Test and Ligature Horn Test working in FontLab. Release promotion changes version metadata and documentation only. Offline: 292 unit tests passed; 75 Python source files compiled; 105 archive files verified. No independent FontLab runtime test of the repackaged release.
+- Release tag: `v2.2.0`; asset: `NghiaTypePlugin-2.2.0.7z`.
+
+### Tiếng Việt
+
+- Accent Composer bổ sung Ligature Diacritics, nhận diện nguyên âm tiếng Việt ở mọi vị trí trong tên ligature Latin phân cách bằng `_`. Giữ artwork nguồn, hậu tố, anchor và advance width; thêm nháy đơn khi cần, hỗ trợ hai kiểu tên dấu kép và dấu `.case`. Không gán Unicode cho ligature mới.
+- Các biến thể thanh điệu của ligature Ơ/Ư/ơ/ư kế thừa ligature đã có râu. Chuẩn bị artwork có râu rồi Scan lại nếu còn thiếu, không ghi đè artwork có sẵn.
+- Kern Sync đề xuất thành viên class theo đúng họ ligature gốc và hậu tố, giữ kiểm tra xung đột và Apply chủ động. Không tự viết rule OpenType hay đặt anchor. Với nhiều nguyên âm, vị trí chọn quyết định tên glyph, dấu vẫn bám anchor nguồn; dotless i cần artwork phù hợp.
+- Designer báo hai bản test hoạt động trong FontLab. Gói phát hành chỉ cập nhật metadata và tài liệu. Offline: 292 unit test đạt, 75 file Python hợp lệ và 105 file nén được đối chiếu. Chưa kiểm chứng độc lập runtime gói phát hành.
+- Tag phát hành: `v2.2.0`; gói tải: `NghiaTypePlugin-2.2.0.7z`.
+
+## 03 December 2026 — Ligature horn inheritance (local 2.2.0 development test)
+
+- Ligature Diacritics now uses the actual horned ligature as the direct source for all five tone variants of Ohorn, Uhorn, ohorn and uhorn. Preserve the selected vowel position, suffix, mark style and horned source width. If a horned source lacks artwork in any selected master, create/prepare it first and Scan again (same workflow as Base Diacritics). Existing artwork and old recipes are not overwritten. Kern Sync class matching is unchanged.
+- Tiếng Việt: các dấu thanh của ligature Ơ/Ư/ơ/ư kế thừa glyph ligature có râu; tạo và chỉnh anchor glyph có râu trước, sau đó Scan lại. Không ghi đè artwork hay recipe cũ.
+- Offline: 292 unit tests passed; runtime FontLab for the new horn inheritance path pending. Public version remains 2.1.5.
+
+## 03 December 2026 — Ligature Diacritics (local 2.2.0 development test)
+
+- Accent Composer adds a Vietnamese-only Ligature Diacritics mode. Discover underscore-separated Latin letter sequences, select a vowel position, preview and build unencoded targets from the entire ligature artwork. Preserve suffixes, quote underscore-containing names, use available `.case` marks and both stacked-mark spellings, and resolve artwork separately per master. Verify direct component references and advance width; preserve existing artwork.
+- Kern Sync recognizes the accented ligature family only when its exact unaccented base (including suffix) exists. Propose membership in existing classes containing that base; retain same-side conflict checks and explicit Apply. No automatic feature rules or class writes during glyph creation.
+- A shared existing attachment anchor determines the actual placement; a selected vowel position determines the generated name, not a new anchor location. Designer prepares dotless-i artwork where needed. This test does not infer words, support multi-vowel combinations in a single target, or rewrite anchors.
+- Offline: 288 unit tests passed. FontLab runtime and UI validation pending. The public version remains 2.1.5 during this local test.
+
 ## 03 December 2026 — NghiaType Plugin 2.1.5
 
 **Patch release — Stacked Marks naming selection. / Bản cập nhật — chọn kiểu tên dấu kép.**

@@ -1,7 +1,19 @@
 # -*- coding: utf-8 -*-
 """OpenType Studio Alpha 37: scoped shared lookup writer; preserves Native Signal Writer."""
 import re
-from collections import Counter
+from collections import Counter, defaultdict
+import importlib.util
+from pathlib import Path
+
+_lig_spec = importlib.util.spec_from_file_location(
+    "_nghiatype_ot_ligature_names", Path(__file__).resolve().parent.parent / "LigatureNames.py")
+ligature = importlib.util.module_from_spec(_lig_spec)
+_lig_spec.loader.exec_module(ligature)
+
+_latin_spec = importlib.util.spec_from_file_location(
+    "_nghiatype_ot_latin_names", Path(__file__).resolve().parent.parent / "GlyphLatin.py")
+latin_names = importlib.util.module_from_spec(_latin_spec)
+_latin_spec.loader.exec_module(latin_names)
 
 
 def read_qt_value(obj, name, default=None):
@@ -300,10 +312,37 @@ def inspect(names, prefix, features, native=None, warnings=None):
         for g,count in Counter(c['members']).items():
             if count>1: issue('Review',key,'Duplicate member '+g)
     suggestions=discover(names)
+    # For the new accented families, an authored base rule takes precedence
+    # over existing suffix-based discovery, including a deliberately different
+    # feature tag. Keep unrelated discovery behavior unchanged.
+    family_bases = ligature.class_candidates(names)
+    authored_bases = {b for tag in ('liga','dlig') for a,b,k in rules.get(tag, ())
+                      if k == 'Included' and len(a.split()) > 1}
+    for tag in ('liga','dlig'):
+        if tag in suggestions:
+            suggestions[tag] = [(a,b) for a,b in suggestions[tag]
+                                if family_bases.get(b) not in authored_bases]
+            if not suggestions[tag]:
+                del suggestions[tag]
+    # Feature ownership comes from an authored base rule, not the glyph name.
+    for tag in ('liga', 'dlig'):
+        if tag not in features or not simple_editable(features[tag], rules[tag]):
+            continue
+        if re.search(r'(?m)^\s*#\s*>', features[tag]):
+            continue
+        inferred = ligature_suggestions(names, rules[tag])
+        if inferred:
+            combined = set(suggestions.get(tag, ())) | set(inferred)
+            # Do not offer two different substitutions for the same input.
+            outputs = defaultdict(set)
+            for a,b in combined:
+                outputs[a].add(b)
+            suggestions[tag] = sorted(((a,b) for a,b in combined if len(outputs[a]) == 1),
+                                      key=lambda pair: (-len(pair[0].split()), pair))
     for tag,candidates in suggestions.items():
         rows=rules.setdefault(tag,[])
         if tag in features and not simple_editable(features[tag],rows): continue
-        existing={(a,b) for a,b,k in rows if k=='Included'}
+        existing={(' '.join(a.split()),b) for a,b,k in rows if k=='Included'}
         existing_sources={a for a,b in existing}
         for a,b in candidates:
             if (a,b) not in existing and a not in existing_sources:
@@ -326,6 +365,24 @@ def _case_key(name):
 def _parts(name):
     base,sep,suffix=name.partition('.')
     return base,suffix if sep else ''
+
+
+def _alternate_stem_key(name):
+    """Case-sensitive, alias-aware display key; never rename actual glyphs.
+
+    The shared Latin repertoire recognizes friendly and production names.
+    Preserve all ligature components and their order, and keep unrecognized
+    tokens literal. Do not fold accents, case or compatibility characters.
+    """
+    stem, _ = _parts(name)
+    result = []
+    for token in stem.split('_'):
+        cp = ord(token) if re.fullmatch(r'[A-Za-z0-9]', token) else latin_names.codepoint(token)
+        if cp is not None and 0 <= cp <= 0x10FFFF and not 0xD800 <= cp <= 0xDFFF:
+            result.append(('unicode', cp))
+        else:
+            result.append(('name', token))
+    return tuple(result)
 
 
 def _name_options(source,tag,pool):
@@ -361,11 +418,13 @@ def _name_options(source,tag,pool):
     return {base+'.'+v for v in suffixes if base+'.'+v in pool}
 
 
-def mapping_expectations(data,tag,source_key,target_key,reference_key,reference,target):
+def mapping_expectations(data,tag,source_key,target_key,reference_key,reference,target,*,allow_aalt_naming=False):
     """Expected editable members relative to a reference. None means uncertain.
 
     Never learn order from the very pair being inspected. Cross-feature evidence
     is corroboration, not proof; only use aalt or its constituent feature rules.
+    Display-only callers may additionally use unique alias-aware alternate stems.
+    Auto Align retains its stricter independent-evidence policy.
     """
     reference=list(reference); target=list(target); names=set(data['names']); forward=reference_key==source_key
     sources=reference if forward else target; destinations=target if forward else reference
@@ -387,7 +446,16 @@ def mapping_expectations(data,tag,source_key,target_key,reference_key,reference,
                 evidence.setdefault(a,set()).update(values)
     def options(g):
         convention=_name_options(g,tag,pool); known=evidence.get(g,set()) & pool
-        if tag=='aalt': return known
+        if tag=='aalt':
+            if known or not allow_aalt_naming:
+                return known
+            # A unique same-stem alternate in the paired class is naming
+            # evidence, not proof of design intent. Do not learn positional
+            # order from the mapping being checked or guess between suffixes.
+            _,suffix=_parts(g)
+            stem_key=_alternate_stem_key(g)
+            return {v for v in pool if v!=g and _alternate_stem_key(v)==stem_key
+                    and _parts(v)[1]!=suffix}
         if known and convention:
             common=known & convention
             # A naming disagreement is not evidence of an error.
@@ -405,6 +473,86 @@ def mapping_expectations(data,tag,source_key,target_key,reference_key,reference,
     for g in set(sources):
         for v in options(g): inverse.setdefault(v,set()).add(g)
     return [next(iter(inverse[g])) if len(inverse.get(g,()))==1 else None for g in reference]
+
+
+def _accent_pair_variants(left, right):
+    """Expand a known positional pair, preserving each side's case and suffix."""
+    l, ls = ligature.parts(left); r, rs = ligature.parts(right)
+    if l or r:
+        if not l or not r or tuple(x.lower() for x in l)!=tuple(x.lower() for x in r): return
+        for i, _ in ligature.positions(left):
+            a = ligature.variants(left,i); b = ligature.variants(right,i)
+            for x,y in zip(a,b):
+                if x[2:]==y[2:]: yield x[0],y[0]
+    else:
+        l,ls=_parts(left); r,rs=_parts(right)
+        if len(l)!=1 or len(r)!=1 or l.lower()!=r.lower() or l.upper() not in ligature.SERIES: return
+        for accent in ligature.SERIES[l.upper()]:
+            for tone in ligature.TONES:
+                if accent or tone:
+                    yield l+accent+tone+('.'+ls if ls else ''), r+accent+tone+('.'+rs if rs else '')
+
+
+def class_sync_plan(data,tag,source,target):
+    """Append complete Vietnamese pairs only; do not reinterpret existing slots."""
+    visible=visible_classes(data)
+    if source==target or source not in visible or target not in visible or (tag,source,target) not in data.get('pairs',[]):
+        raise ValueError('Class Sync requires an existing native class-to-class substitution.')
+    a,b=visible[source],visible[target]; x,y=list(a['members']),list(b['members']); names=set(data['names'])
+    if not x or len(x)!=len(y) or len(set(x))!=len(x) or len(set(y))!=len(y) or not set(x+y)<=names:
+        raise ValueError('Class Sync requires equal class lengths, unique members and existing glyphs. Review order first.')
+    # Any other use may change a different substitution, class length or positioning.
+    # Permit only the same direct ordered mapping, even if repeated in other features.
+    n,m=a['name'],b['name']; tokens=r'@(?:'+re.escape(n)+'|'+re.escape(m)+r')(?![\w.\-])'
+    exact=re.compile(r'\b(?:sub|substitute)\s+@'+re.escape(n)+r'\s+by\s+@'+re.escape(m)+r'\s*;')
+    linked_tags=set()
+    for scope, code in [('FEA prefix',data['prefix'])]+list(data['features'].items()):
+        code=clean(code)
+        if scope not in ('FEA prefix','kern') and exact.search(code): linked_tags.add(scope)
+        # Only the existing global class declarations are allowed. A local shadow is ambiguous.
+        if scope=='FEA prefix':
+            code=CLASS.sub(lambda match: '' if match[1] in (n,m) else match[0],code)
+        if re.search(tokens,exact.sub('',code) if scope not in ('FEA prefix','kern') else code):
+            raise ValueError('Class Sync: classes have other references. Review manually: '+scope)
+    old=dict(zip(x,y)); inverse=dict(zip(y,x)); suggestions={}; skipped=set()
+    families=[]; candidates=set(); missing=set(); existing=set()
+    mapped=defaultdict(set)
+    for linked_tag in linked_tags:
+        for p,q,kind in data['rules'].get(linked_tag,()):
+            if kind in ('Included','Alternate'):
+                mapped[p].add(q)
+    for left,right in zip(x,y):
+        variants=list(_accent_pair_variants(left,right))
+        if variants: families.append((left,right))
+        for p,q in variants:
+            if p==q: continue
+            candidates.add((p,q))
+            if p not in names or q not in names:
+                missing.add((p,q,p in names,q in names)); continue
+            if p in old or q in inverse:
+                if old.get(p)!=q: skipped.add((p,q))
+                else: existing.add((p,q))
+                continue
+            if mapped.get(p):
+                skipped.add((p,q)); continue
+            suggestions.setdefault(p,set()).add(q)
+    counts=Counter(q for values in suggestions.values() for q in values)
+    added=[]
+    for p,values in suggestions.items():
+        if len(values)==1 and counts[next(iter(values))]==1:
+            added.append((p,next(iter(values))))
+        else: skipped.update((p,q) for q in values)
+    return dict(source=source,target=target,before=(x,y),after=(x+[p for p,q in added],y+[q for p,q in added]),added=added,skipped=sorted(skipped),families=families,candidate_count=len(candidates),missing=sorted(missing),existing=sorted(existing))
+
+
+def write_class_sync(font, data, tag, source, target, plan, fontlab, QtGui=None):
+    """Update both ordered native classes, then any existing explicit FEA mirrors."""
+    fresh=snapshot(font,fontlab)
+    if fresh['prefix']!=data['prefix'] or fresh['features']!=data['features'] or class_sync_plan(fresh,tag,source,target)!=plan:
+        raise RuntimeError('Class Sync: font changed since Scan. Re-scan.')
+    if not plan['added']: return
+    names=[fresh['classes'][k]['name'] for k in (source,target)]
+    return _write_native_memberships(font, list(zip(names,plan['before'],plan['after'])),fontlab,QtGui)
 
 
 def feature_status(data,tag):
@@ -451,6 +599,48 @@ ALIASES={'sc':'smcp','small':'smcp','smcp':'smcp','case':'case','numr':'numr','d
          'tf':'tnum','sups':'sups','subs':'subs','sinf':'sinf','zero':'zero',
          'swsh':'swsh','titl':'titl','hist':'hist','salt':'salt'}
 DIRECT_TAGS=set(ALIASES.values())|{'c2sc','liga','dlig','hlig','rlig'}|{'ss%02d'%i for i in range(1,21)}
+
+def ligature_suggestions(names, rows):
+    """Derive one-vowel variants of existing literal substitutions.
+
+    The shared glyph naming model defines the variants. Input tokens must
+    match the base ligature name positionally (optional input suffix retained).
+    Never guess a substitution from an unreferenced bare ligature glyph.
+    """
+    names = set(names)
+    occupied = defaultdict(set)
+    proposed = defaultdict(set)
+    for source, target, status in rows:
+        if status == 'Included':
+            occupied[' '.join(source.split())].add(target)
+    for source, target, status in rows:
+        if status != 'Included':
+            continue
+        tokens = source.split()
+        if len(occupied[' '.join(tokens)]) != 1:
+            continue
+        base, _ = ligature.parts(target)
+        if target not in names or len(tokens) != len(base) or len(base) < 2:
+            continue
+        if any(t not in names or not NAME.fullmatch(t) for t in tokens):
+            continue
+        if tuple(t.partition('.')[0] for t in tokens) != base:
+            continue
+        for index, _ in ligature.positions(target):
+            for variant, vowel, accent, tone in ligature.variants(target, index):
+                if variant not in names:
+                    continue
+                _, dot, suffix = tokens[index].partition('.')
+                new_token = vowel + accent + tone + dot + suffix
+                if new_token not in names:
+                    continue
+                sequence = list(tokens)
+                sequence[index] = new_token
+                proposed[' '.join(sequence)].add(variant)
+    return sorted(((a, next(iter(targets))) for a,targets in proposed.items()
+                   if a not in occupied and len(targets) == 1),
+                  key=lambda pair: (-len(pair[0].split()), pair))
+
 
 def discover(names):
     names=set(names); out={}
@@ -549,6 +739,8 @@ def make_draft(data, tag, selected):
     allowed={(a,b) for a,b,k in data['rules'].get(tag,[]) if k=='Candidate'}
     chosen=set(selected)
     if not chosen or not chosen.issubset(allowed): raise ValueError('Select available candidates first.')
+    if any(g not in data['names'] for a,b in chosen for g in a.split()+b.split()):
+        raise ValueError('A selected glyph is missing. Scan again.')
     lines=['sub %s by %s;'%pair for pair in sorted(chosen,key=lambda x:(-len(x[0].split()),x))]
     return '\n'.join(lines)
 
@@ -603,11 +795,15 @@ def _ui_val(obj, name):
     return value() if callable(value) else value
 
 
-def _ui_objects(QtGui):
+def _ui_widgets(QtGui):
     app = QtGui.QApplication.instance()
     widgets = read_qt_value(app, 'allWidgets')
     if widgets is None: widgets = QtGui.QApplication.allWidgets()
-    roots = [w for w in widgets if str(read_qt_value(w,'objectName','')) == 'ClassesPanel']
+    return list(widgets)
+
+
+def _ui_objects(QtGui):
+    roots = [w for w in _ui_widgets(QtGui) if str(read_qt_value(w,'objectName','')) == 'ClassesPanel']
     _ui_require(len(roots)==1, 'Open the native FontLab Classes panel (one panel required).')
     def walk(obj):
         yield obj
@@ -645,15 +841,15 @@ def _ui_snapshot(fontlab, package_id):
                 prefix=layout.get_prefix(), names=tuple(sorted(str(k) for k in font.keys())))
 
 
-def _ui_class_name(objects):
+def _ui_class_name(objects, allow_empty=False):
     names = set()
     for w in objects:
         if str(read_qt_value(w,'objectName',''))=='className':
             for prop in ('text','textValue'):
                 v=read_qt_value(w,prop)
                 if v is not None and str(v).strip(): names.add(str(v).strip().lstrip('@'))
-    _ui_require(len(names)==1, 'Select one OpenType class in the native Classes panel first.')
-    return next(iter(names))
+    _ui_require(len(names)==1 or (allow_empty and not names), 'Select one OpenType class in the native Classes panel first.')
+    return next(iter(names),'')
 
 
 def _ui_editor(objects, name, members):
@@ -676,21 +872,20 @@ def _ui_label(item,col): return str(item.text(col)).strip().lstrip('@')
 
 
 def _ui_tree(objects, name):
-    matches=[]
-    for w in objects:
-        if not all(callable(getattr(w,a,None)) for a in ('topLevelItem','selectedItems','currentItem','setCurrentItem')): continue
-        if not (read_qt_value(w,'isVisible',False) and read_qt_value(w,'isEnabled',False)): continue
-        current=_ui_val(w,'currentItem'); selected=_ui_val(w,'selectedItems')
-        if current is None or len(selected)!=1: continue
-        cols=[c for c in range(int(_ui_val(w,'columnCount'))) if _ui_label(current,c)==name and _ui_label(selected[0],c)==name]
-        if len(cols)==1: matches.append((w,cols[0]))
-    _ui_require(len(matches)==1, 'Cannot identify one visible native class list with the selected row.')
-    return matches[0]
+    # The FL8 activation probe identified listClasses as the native class list.
+    # CurrentItem and the exact editor name/members identify the write target;
+    # selectedItems can be empty during native refresh/focus changes.
+    tree,col,item=_ui_initial_row(objects,name)
+    current=_ui_val(tree,'currentItem')
+    _ui_require(current is not None and _ui_label(current,col)==name,
+                'Native class current row differs from editor: '+name+'. Re-scan or select the class in FontLab.')
+    selected=_ui_val(tree,'selectedItems') or []
+    _ui_require(not any(_ui_label(row,col)!=name for row in selected),
+                'Multiple native class rows selected. Select only '+name+'.')
+    return tree,col
 
 
-def _ui_select(objects, source, destination):
-    tree,col=_ui_tree(objects,source)
-    if source==destination: return
+def _ui_row_matches(tree,col,destination):
     def walk(item, hidden):
         hidden=hidden or bool(_ui_val(item,'isHidden'))
         yield item,hidden
@@ -699,49 +894,204 @@ def _ui_select(objects, source, destination):
     for i in range(int(_ui_val(tree,'topLevelItemCount'))):
         for item,hidden in walk(tree.topLevelItem(i),False):
             if _ui_label(item,col)==destination: matches.append((item,hidden))
-    _ui_require(len(matches)==1 and not matches[0][1] and not _ui_val(matches[0][0],'isDisabled'), 'Target class is missing, filtered, hidden, or disabled. Clear native Classes filter.')
-    tree.setCurrentItem(matches[0][0])
+    return matches
+
+
+def _ui_available_row(matches):
+    return len(matches)==1 and not matches[0][1] and not _ui_val(matches[0][0],'isDisabled')
+
+
+def _ui_select(objects, source, destination):
+    # The source editor has already been verified against the package. Locate
+    # the destination afresh, not through a possibly reset source selection.
+    tree,col,item=_ui_initial_row(objects,destination)
+    current=_ui_val(tree,'currentItem')
+    if source==destination and current is not None and _ui_label(current,col)==destination:
+        return
+    tree.setCurrentItem(item)
+
+
+def _ui_initial_row(objects,destination):
+    matches=[]
+    for tree in objects:
+        if str(read_qt_value(tree,'objectName',''))!='listClasses': continue
+        if not all(callable(getattr(tree,a,None)) for a in ('topLevelItem','selectedItems','currentItem','setCurrentItem')): continue
+        if not (read_qt_value(tree,'isVisible',False) and read_qt_value(tree,'isEnabled',False)): continue
+        for col in range(int(_ui_val(tree,'columnCount'))):
+            hits=_ui_row_matches(tree,col,destination)
+            if _ui_available_row(hits): matches.append((tree,col,hits[0][0]))
+    _ui_require(len(matches)==1, 'Target class is missing, filtered, hidden, or ambiguous. Clear native Classes filter.')
+    return matches[0]
+
+
+def _ui_prepare(QtGui,fontlab,package_id,base,name,members):
+    """Activate the verified FL8 native editor without editing membership text."""
+    def unchanged():
+        _ui_require(_ui_snapshot(fontlab,package_id)==base,'Font changed during native class preparation. Check font and re-scan.')
+    unchanged()
+    objects=_ui_objects(QtGui)
+    if not read_qt_value(objects[0],'isVisible',False):
+        actions=[]
+        for widget in _ui_widgets(QtGui):
+            for action in read_qt_value(widget,'actions',[]) or []:
+                if str(read_qt_value(action,'objectName',''))=='actionGroupsPanel' and action not in actions:
+                    actions.append(action)
+        _ui_require(len(actions)==1 and read_qt_value(actions[0],'isEnabled',False) and callable(getattr(actions[0],'trigger',None)), 'Cannot open native Classes automatically. Open the Classes panel manually.')
+        actions[0].trigger()
+        QtGui.QApplication.processEvents()
+        unchanged()
+        objects=_ui_objects(QtGui)
+        _ui_require(read_qt_value(objects[0],'isVisible',False),'Native Classes did not open. Open the panel manually.')
+    source=_ui_class_name(objects,allow_empty=True)
+    if source:
+        _,rec=_ui_group(base,source)
+        _ui_editor(objects,source,rec[3])
+        unchanged()
+        _ui_select(objects,source,name)
+    else:
+        # A default current row can exist without an active editor. Do not
+        # leave an editable field containing uncommitted membership text.
+        for w in objects:
+            if str(read_qt_value(w,'objectName','')) not in ('classText','classText2') or not read_qt_value(w,'isVisible',False): continue
+            ro=read_qt_value(w,'isReadOnly'); text=read_qt_value(w,'toPlainText')
+            _ui_require(ro is not None and text is not None and (ro or not str(text).strip()), 'Native Classes has pending or unreadable text. Check Classes panel.')
+        tree,col,item=_ui_initial_row(objects,name)
+        current=_ui_val(tree,'currentItem')
+        if current is not None and _ui_label(current,col)==name:
+            # A real row transition is needed if the default row is the target.
+            alternate=None
+            for key,rec in sorted(base['groups'].items()):
+                other=key.lstrip('@')
+                if other==name or rec[2]!='FeaClassGroupMode' or not rec[3]: continue
+                _ui_group(base,other)
+                hits=_ui_row_matches(tree,col,other)
+                if _ui_available_row(hits):
+                    alternate=(other,rec[3],hits[0][0]); break
+            _ui_require(alternate is not None,'Native default row has no active editor. Select another OpenType class manually.')
+            unchanged()
+            tree.setCurrentItem(alternate[2]); QtGui.QApplication.processEvents(); QtGui.QApplication.processEvents()
+            unchanged()
+            objects=_ui_objects(QtGui)
+            _ui_editor(objects,alternate[0],alternate[1])
+            _ui_select(objects,alternate[0],name)
+        else:
+            unchanged()
+            tree.setCurrentItem(item)
+    # Match the successful activation probe; reacquire editor after UI changes.
+    QtGui.QApplication.processEvents(); QtGui.QApplication.processEvents()
+    unchanged()
+    objects=_ui_objects(QtGui); _ui_tree(objects,name)
+    field=_ui_editor(objects,name,members)
+    unchanged()
+    return field
+
+
+def _prefix_class_bodies(text, names):
+    """Return exact body spans for active declarations; comments are not definitions."""
+    wanted=set(names)
+    return [(m[1],m.start(2),m.end(2)) for m in CLASS.finditer(clean(text)) if m[1] in wanted]
+
+
+def class_prefix_counts(text, names):
+    return Counter(n for n,_,_ in _prefix_class_bodies(text,names))
+
+
+def _prefix_class_state(text, names):
+    hits=_prefix_class_bodies(text,names)
+    masked=text
+    values=[]
+    for name,start,end in hits:
+        body=text[start:end]
+        # Do not destroy a comment, range, nested class or quoted token when rewriting.
+        _ui_require(clean(body)==body,'Complex FEA class body: '+name+'. Edit manually.')
+        values.append((name,tuple(body.split())))
+    for name,start,end in reversed(hits):
+        masked=masked[:start]+'<TARGET:'+name+'>'+masked[end:]
+    return masked,values
+
+
+def _class_prefix_draft(text, changes):
+    """Only replace bodies of existing literal class definitions; never create one."""
+    _,values=_prefix_class_state(text,changes)
+    for name,members in values:
+        _ui_require(members==changes[name][0],'Different FEA class mirror: '+name+'. Align Native and Prefix first.')
+    for name,start,end in reversed(_prefix_class_bodies(text,changes)):
+        before,after=changes[name]
+        if before==after: continue
+        body=text[start:end]
+        leading=body[:len(body)-len(body.lstrip())]
+        trailing=body[len(body.rstrip()):]
+        text=text[:start]+leading+' '.join(after)+trailing+text[end:]
+    return text
+
+
+def _ui_verify_native(base, actual, desired):
+    expected=dict(base['groups']); expected_p=dict(base['package'])
+    for name,members in desired.items():
+        key,rec=_ui_group(base,name)
+        expected[key]=rec[:3]+(tuple(members),)
+        p=base['package'][rec[0]]; expected_p[rec[0]]=p[:3]+(tuple(members),)
+    _ui_require(actual['groups']==expected,'Native group readback differs.')
+    _ui_require(actual['package']==expected_p,'Native package readback differs.')
+    for k in ('pairs','features','names'):
+        _ui_require(actual[k]==base[k], 'Unexpected change to '+k+'.')
+
+
+def _repeated_prefix_unit(text, feature_count):
+    """Recognize only identical, complete class blocks repeated per feature.
+
+    FL8 get_prefix() exposed six identical blocks; the exported FEA had one.
+    Do not collapse arbitrary duplicate declarations or mixed prefix content.
+    """
+    if feature_count < 2: return None
+    blocks=re.split(r'(?m)(?=^#/> classes[ \t]*\r?$)',text)
+    if len(blocks)!=feature_count+1 or blocks[0]: return None
+    units=[b.rstrip('\r\n') for b in blocks[1:]]
+    if not all(b==units[0] for b in units): return None
+    if not units[0].endswith('#/< classes'): return None
+    if len(re.findall(r'(?m)^#/< classes[ \t]*\r?$',units[0]))!=1: return None
+    return blocks[1]
+
+
+def _check_class_prefix(base, actual, changes, final=False, feature_count=0):
+    shape,old=_prefix_class_state(base,changes)
+    actual_shape,values=_prefix_class_state(actual,changes)
+    if shape!=actual_shape:
+        # Only permit normalization of the proven whole-block repeated API view.
+        unit=_repeated_prefix_unit(base,feature_count)
+        actual_unit=_repeated_prefix_unit(actual,feature_count)
+        if unit is not None:
+            shape,old=_prefix_class_state(unit.rstrip('\r\n'),changes)
+            actual_shape,values=_prefix_class_state((actual_unit or actual).rstrip('\r\n'),changes)
+    _ui_require(shape==actual_shape,'Prefix outside target changed, or declaration count changed.')
+    for name,members in values:
+        before,after=changes[name]
+        _ui_require(members==after or (not final and members==before),'Different FEA class mirror: '+name)
+
+
+def _set_class_prefix(font, current, target, feature_count):
+    layout=read_layout(font)
+    _ui_require(layout.get_prefix()==current,'Prefix changed before write. Re-scan.')
+    layout.set_prefix(_repeated_prefix_unit(target,feature_count) or target)
 
 
 def _ui_verify(base, actual, name, after):
-    key,rec=_ui_group(base,name)
-    expected=dict(base['groups']); expected[key]=rec[:3]+(tuple(after),)
-    _ui_require(actual['groups']==expected,'Native group readback differs. Check font before saving; re-scan.')
-    p=base['package'][rec[0]]; expected_p=dict(base['package']); expected_p[rec[0]]=p[:3]+(tuple(after),)
-    _ui_require(actual['package']==expected_p,'Native package readback differs. Check font before saving.')
-    for k in ('pairs','features','names'):
-        _ui_require(actual[k]==base[k], 'Unexpected change to '+k+'. Check font before saving.')
-    pattern=re.compile(r'(?m)(^[ \t]*@'+re.escape(name)+r'\s*=\s*\[)([^\]]*)(\]\s*;)')
-    def check_mirror(s,members):
-        hits=list(pattern.finditer(s))
-        _ui_require(len(hits)==1 and tuple(hits[0][2].split())==tuple(members),'Missing or different FEA class mirror: '+name)
-        return pattern.sub(r'\1<TARGET>\3',s)
-    _ui_require(check_mirror(base['prefix'],rec[3])==check_mirror(actual['prefix'],after),'Prefix outside target changed. Check font before saving.')
+    _,rec=_ui_group(base,name)
+    changes={name:(rec[3],tuple(after))}
+    _class_prefix_draft(base['prefix'],changes)
+    _ui_verify_native(base,actual,{name:after})
+    _check_class_prefix(base['prefix'],actual['prefix'],changes,final=True)
 
 
-def write_native_membership(font,name,before,after,fontlab,QtGui=None):
-    """FL8 selected-class signal path; no FontGate mutations or automatic retries."""
-    if QtGui is None:
-        from PythonQt import QtGui
-    before=tuple(before); after=validate_member_draft(font,before,after)
-    package_id=int(_ui_val(current_package(fontlab),'id'))
-    base=_ui_snapshot(fontlab,package_id)
+def _ui_commit_membership(fontlab,QtGui,package_id,base,name,before,after):
+    """Verified native signal path; defer Prefix verification to the transaction."""
     _,rec=_ui_group(base,name)
     _ui_require(rec[3]==before,'Native class changed since Scan. Re-scan.')
-    # Confirm that a unique exact mirror exists before touching UI.
-    _ui_verify(base,base,name,before)
-    if before==after: return
-    objects=_ui_objects(QtGui); source=_ui_class_name(objects)
-    _,source_rec=_ui_group(base,source)
-    _ui_editor(objects,source,source_rec[3])
-    _ui_require(_ui_snapshot(fontlab,package_id)==base,'Font changed before native selection. Re-scan.')
-    _ui_select(objects,source,name)
-    del objects
-    _ui_require(_ui_snapshot(fontlab,package_id)==base,'Font changed during native selection. Check font.')
-    objects=_ui_objects(QtGui); _ui_tree(objects,name); field=_ui_editor(objects,name,before)
+    if before==after: return base
+    field=_ui_prepare(QtGui,fontlab,package_id,base,name,before)
     _ui_require(_ui_snapshot(fontlab,package_id)==base,'Font changed before native text edit.')
     field.setPlainText(' '.join(after))
-    del field,objects
+    del field
     actual=_ui_snapshot(fontlab,package_id)
     if actual==base:
         objects=_ui_objects(QtGui); _ui_tree(objects,name); field=_ui_editor(objects,name,after)
@@ -749,10 +1099,93 @@ def write_native_membership(font,name,before,after,fontlab,QtGui=None):
         field.editingFinished()
         del field,objects
         actual=_ui_snapshot(fontlab,package_id)
-    _ui_require(actual!=base,'No native commit observed. Check pending text in Classes panel; re-scan before retrying.')
-    _ui_verify(base,actual,name,after)
-    objects=_ui_objects(QtGui); _ui_tree(objects,name); _ui_editor(objects,name,after)
-    _ui_require(_ui_snapshot(fontlab,package_id)==actual,'Font changed after native readback. Check font.')
+    _ui_require(actual!=base,'No native commit observed. Check pending text in Classes panel.')
+    _ui_verify_native(base,actual,{name:after})
+    return actual
+
+
+def _write_native_memberships(font, edits, fontlab, QtGui=None):
+    """One Apply: preflight, all native writes, optional Prefix write, final readback.
+
+    Roll back both membership lists and the original Prefix on failure. FontLab
+    does not expose an atomic transaction here; a failed rollback is explicit.
+    """
+    if QtGui is None:
+        from PythonQt import QtGui
+    package_id=int(_ui_val(current_package(fontlab),'id'))
+    base=_ui_snapshot(fontlab,package_id)
+    changes={}
+    for name,before,after in edits:
+        before=tuple(before); after=validate_member_draft(font,before,after)
+        _ui_require(name not in changes,'Duplicate class in transaction: '+name)
+        _,rec=_ui_group(base,name)
+        _ui_require(rec[3]==before,'Native class changed since Scan: '+name)
+        changes[name]=(before,after)
+    if not any(a!=b for a,b in changes.values()): return
+    draft=_class_prefix_draft(base['prefix'],changes)
+    feature_count=len(base['features'])
+    if draft!=base['prefix']:
+        _ui_require(callable(getattr(read_layout(font),'set_prefix',None)),'Prefix writer unavailable. No write attempted.')
+    for name,(before,after) in changes.items():
+        _ui_prepare(QtGui,fontlab,package_id,base,name,before)
+    current=base; touched=[]; prefix_attempted=False
+    try:
+        for name,(before,after) in changes.items():
+            if before==after: continue
+            touched.append(name) # a host call can mutate and then raise
+            current=_ui_commit_membership(fontlab,QtGui,package_id,current,name,before,after)
+            _check_class_prefix(base['prefix'],current['prefix'],changes,feature_count=feature_count)
+        _ui_verify_native(base,current,{n:a for n,(_,a) in changes.items()})
+        # Re-read after both native writes: some hosts synchronize the Prefix themselves.
+        # Preserve existing definition count and all unrelated text. Never add an absent class.
+        if current['prefix']!=draft:
+            # Accept host formatting changes confined to the class bodies if already synced.
+            try: _check_class_prefix(base['prefix'],current['prefix'],changes,final=True,feature_count=feature_count)
+            except RuntimeError:
+                _,values=_prefix_class_state(current['prefix'],changes)
+                for name,members in values:
+                    _ui_require(members in changes[name],'Unexpected Prefix members: '+name)
+                # Use current Prefix to preserve any formatting already produced by the host.
+                target=current['prefix']
+                for name,start,end in reversed(_prefix_class_bodies(target,changes)):
+                    body=target[start:end]; after=changes[name][1]
+                    if tuple(body.split())==after: continue
+                    leading=body[:len(body)-len(body.lstrip())]; trailing=body[len(body.rstrip()):]
+                    target=target[:start]+leading+' '.join(after)+trailing+target[end:]
+                prefix_attempted=True
+                _set_class_prefix(fontlab.CurrentFont(),current['prefix'],target,feature_count)
+        final=_ui_snapshot(fontlab,package_id)
+        _ui_verify_native(base,final,{n:a for n,(_,a) in changes.items()})
+        _check_class_prefix(base['prefix'],final['prefix'],changes,final=True,feature_count=feature_count)
+    except Exception as exc:
+        errors=[]
+        # Re-read even the class whose commit raised; a mutation may have occurred.
+        for name in reversed(touched):
+            try:
+                live=_ui_snapshot(fontlab,package_id)
+                old,new=changes[name]; actual=_ui_group(live,name)[1][3]
+                if actual!=old:
+                    _ui_require(actual==new,'Unexpected membership during rollback: '+name)
+                    _ui_commit_membership(fontlab,QtGui,package_id,live,name,actual,old)
+            except Exception as rollback_exc: errors.append(name+': '+str(rollback_exc))
+        try:
+            live=_ui_snapshot(fontlab,package_id)
+            if live['prefix']!=base['prefix'] or (touched and draft!=base['prefix']):
+                # Restore explicit Prefix even when the API view still looks old:
+                # native edits have previously changed the exported FEA independently.
+                if not prefix_attempted: _check_class_prefix(base['prefix'],live['prefix'],changes,feature_count=feature_count)
+                _set_class_prefix(fontlab.CurrentFont(),live['prefix'],base['prefix'],feature_count)
+            restored=_ui_snapshot(fontlab,package_id)
+            _ui_verify_native(base,restored,{})
+            _check_class_prefix(base['prefix'],restored['prefix'],{n:(a,a) for n,(a,b) in changes.items()},final=True,feature_count=feature_count)
+        except Exception as rollback_exc: errors.append('Prefix / snapshot: '+str(rollback_exc))
+        if errors:
+            raise RuntimeError('Class update failed; rollback incomplete. Do not compile or save. Re-scan and check Native Classes and Prefix. '+str(exc)+' | '+'; '.join(errors)) from exc
+        raise RuntimeError('Class update failed; original Native Classes and Prefix restored. '+str(exc)) from exc
+
+
+def write_native_membership(font,name,before,after,fontlab,QtGui=None):
+    return _write_native_memberships(font,[(name,before,after)],fontlab,QtGui)
 
 
 def write_fg_group_order(font, name, before, after, fontlab, groups, key, original):
@@ -980,7 +1413,7 @@ def feature_draft(data,tag,selected,link=None):
     lines=make_draft(data,tag,selected)
     # Reject competing substitutions. In flat ligature features, insert a
     # longer missing rule before shorter prefixes without reordering old rules.
-    chosen=list(selected); existing=[(a,b) for a,b,k in data['rules'].get(tag,[]) if k=='Included']
+    chosen=list(selected); existing=[(' '.join(a.split()),b) for a,b,k in data['rules'].get(tag,[]) if k=='Included']
     for a,b in chosen:
         if any(x==a and y!=b for x,y in existing+chosen): raise ValueError('Conflicting substitutions for '+a)
     if old is None: return new_feature_block(tag,lines)

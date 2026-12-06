@@ -48,7 +48,7 @@ _latin_spec.loader.exec_module(latin)
 FILTER_GROUPS = latin.FILTER_GROUPS
 
 ENGINE_FILENAME = "GlyphEngine.py"
-ENGINE_FUNCTIONS = ("gui_preview", "gui_preview_base", "gui_apply")
+ENGINE_FUNCTIONS = ("gui_preview", "gui_preview_base", "gui_preview_ligatures", "gui_apply")
 # Names are intentionally restricted to vowel bases + known FontLab substitutes.
 # Accented source glyphs are NOT required to discover these pairs.
 ALLOWED_BASES = frozenset((
@@ -333,9 +333,9 @@ def create_tab(shell, fontlab, QtCore, QtGui):
             self._mode = 'alternates'
             self._language = 'vi'
             self._family_pairs = []
-            self._selected_by_mode = {'alternates': set(), 'base': set()}
+            self._selected_by_mode = {'alternates': set(), 'base': set(), 'ligatures': set()}
             self._active_pair = None
-            self._initial_choice = {'alternates': True, 'base': True}
+            self._initial_choice = {'alternates': True, 'base': True, 'ligatures': True}
             self._applied_unsaved = False
             self._checked_targets = set()
             self._row_updating = False
@@ -667,11 +667,13 @@ def create_tab(shell, fontlab, QtCore, QtGui):
             # either button to a tiny numeral-only control.
             self.alt_mode = self._segment_button('01', _nt_tr('Accented Alternates'), 234)
             self.base_mode = self._segment_button('02', _nt_tr('Base Diacritics'), 191)
+            self.ligature_mode = self._segment_button('03', _nt_tr('Ligature Diacritics'), 200)
             self.alt_mode.setChecked(True)
             segment_row.addWidget(self.alt_mode)
             segment_row.addWidget(self.base_mode)
+            segment_row.addWidget(self.ligature_mode)
             self._segment_group = segment_group
-            shell.components.segment(segment_group, segment_row, (self.alt_mode,self.base_mode), QtGui,shell.theme,shell.ui_font_family)
+            shell.components.segment(segment_group, segment_row, (self.alt_mode,self.base_mode,self.ligature_mode), QtGui,shell.theme,shell.ui_font_family)
             language_row = QtGui.QHBoxLayout()
             language_row.setSpacing(6)
             self.language_buttons = []
@@ -968,6 +970,7 @@ def create_tab(shell, fontlab, QtCore, QtGui):
                 lambda: self.switch_mode('alternates')))
             self._connect(self.base_mode.clicked, lambda *a: self._guard(
                 lambda: self.switch_mode('base')))
+            self._connect(self.ligature_mode.clicked, lambda *a: self._guard(lambda: self.switch_mode('ligatures')))
             self._connect(self.suffix.currentIndexChanged, lambda *a: self._guard(self.populate_families))
             self._connect(self.families.itemChanged, lambda item, col:
                           self._guard(lambda: self.family_toggled(item, col)))
@@ -1218,30 +1221,36 @@ def create_tab(shell, fontlab, QtCore, QtGui):
             return [(b, a) for b, a, s in self._visible_pairs() if (b, a) in selected]
 
         def switch_language(self, language):
-            if self._busy or language not in dict(FILTER_GROUPS):
+            if self._busy or self._mode == 'ligatures' or language not in dict(FILTER_GROUPS):
                 return
             self._language = language
             for (code, _label), button in zip(FILTER_GROUPS,
                                              self.language_buttons):
                 button.setChecked(code == language)
-            self._selected_by_mode = {'alternates': set(), 'base': set()}
-            self._initial_choice = {'alternates': True, 'base': True}
+            self._selected_by_mode = {'alternates': set(), 'base': set(), 'ligatures': set()}
+            self._initial_choice = {'alternates': True, 'base': True, 'ligatures': True}
             self.refresh_families()
 
         def switch_mode(self, mode):
-            if self._busy or mode not in ('alternates', 'base'):
+            if self._busy or mode not in ('alternates', 'base', 'ligatures'):
                 return
             self._mode = mode
             _nt_ui(self.header_title, 'setText', _nt_tr('Glyph Studio'))
             self.alt_mode.setChecked(mode == 'alternates')
             self.base_mode.setChecked(mode == 'base')
+            self.ligature_mode.setChecked(mode == 'ligatures')
+            for (code, _), button in zip(FILTER_GROUPS, self.language_buttons):
+                button.setEnabled(mode != 'ligatures')
+                button.setChecked(code == ('vi' if mode == 'ligatures' else self._language))
             is_alt = mode == 'alternates'
-            self._configure_recipe_columns(is_alt)
+            self._configure_recipe_columns(is_alt or mode == 'ligatures')
+            self._resize_columns(self.families, (28, 118 if mode == 'ligatures' else 52, 24, 110, 56), (3,))
             self.copy_fea.setEnabled(False)
             self.all_masters.setEnabled(True)
             self.tone.setEnabled(True)
-            _nt_ui(self.family_title, 'setText', _nt_tr('Alternates') if is_alt else _nt_tr('Base Letters'))
+            _nt_ui(self.family_title, 'setText', _nt_tr('Ligatures') if mode == 'ligatures' else _nt_tr('Alternates') if is_alt else _nt_tr('Base Letters'))
             _nt_ui(self.intro, 'setText', 
+                _nt_tr('Build accented ligatures using existing anchors.') if mode == 'ligatures' else
                 _nt_tr('Build accented alternates without auto-saving.')
                 if is_alt else
                 _nt_tr('Build missing base diacritics without auto-saving.'))
@@ -1254,6 +1263,8 @@ def create_tab(shell, fontlab, QtCore, QtGui):
             self._refresh_mark_suffixes(names)
             if self._mode == 'alternates':
                 pairs = discover_pairs(names, self._language)
+            elif self._mode == 'ligatures':
+                pairs = self.engine().ligature_families(names)
             else:
                 supported = (('A', 'a', 'E', 'e', 'I', 'i', 'O', 'o', 'U', 'u', 'Y', 'y')
                              if self._language == 'vi' else
@@ -1281,7 +1292,7 @@ def create_tab(shell, fontlab, QtCore, QtGui):
             try:
                 self.suffix.clear()
                 _nt_ui(self.suffix, 'addItem', _nt_tr('All' if self._mode == 'base' else 'Suffix: ALL'))
-                if self._mode == 'alternates':
+                if self._mode != 'base':
                     for s in suffixes:
                         _nt_ui(self.suffix, 'addItem', s)
                     if old_suffix in suffixes:
@@ -1300,6 +1311,9 @@ def create_tab(shell, fontlab, QtCore, QtGui):
             if not pairs:
                 _nt_ui(self.banner_title, 'setText', _nt_tr('No matching families in the active FontLab font'))
                 _nt_ui(self.banner_note, 'setText', _nt_tr('Open a font with base and alternate glyphs, then Scan again.'))
+            elif self._mode == 'ligatures':
+                _nt_ui(self.banner_title, 'setText', _nt_tr('Ligature Diacritics'))
+                _nt_ui(self.banner_note, 'setText', _nt_tr('Select a vowel position. Marks follow the ligature anchors.'))
             elif self._mode == 'base':
                 _nt_ui(self.banner_title, 'setText', _nt_tr('Base Diacritics: ready to scan'))
                 _nt_ui(self.banner_note, 'setText', _nt_tr('Scan missing glyphs, select targets and Apply. No automatic Save.'))
@@ -1442,7 +1456,7 @@ def create_tab(shell, fontlab, QtCore, QtGui):
             return {
                 'allow_source_link': False,
                 'create_sources': False,
-                'language': self._language,
+                'language': 'vi' if self._mode == 'ligatures' else self._language,
                 'all_masters': read_qt_checked(self.all_masters),
                 'auto_horn': True,
                 'tone_style': tone_style,
@@ -1638,7 +1652,9 @@ def create_tab(shell, fontlab, QtCore, QtGui):
             if not families:
                 self._show_pre_scan_state()
                 return
-            if self._mode == 'base':
+            if self._mode == 'ligatures':
+                plan = validate_preview(self.engine().gui_preview_ligatures(families, **self.options()))
+            elif self._mode == 'base':
                 plan = validate_preview(self.engine().gui_preview_base(
                     families, **self.options()))
             else:
@@ -1731,7 +1747,7 @@ def create_tab(shell, fontlab, QtCore, QtGui):
 
         def _confirm_apply(self, n, families, masters):
             question = 'Apply %d selected %s targets for %d families?\n\n%s\n\n' % (
-                n, 'alternate' if self._mode == 'alternates' else 'base diacritic',
+                n, 'ligature' if self._mode == 'ligatures' else 'alternate' if self._mode == 'alternates' else 'base diacritic',
                 len(families), 'Masters: ' + ', '.join(str(m) for m in masters))
             question += 'FontLab document will change in memory. No automatic Save.'
             updates = [r for r in self._rows if r.get('status') == 'UPDATE_RECIPE' and r.get('target') in self._checked_targets]
@@ -1875,7 +1891,7 @@ def create_tab(shell, fontlab, QtCore, QtGui):
             layout.addWidget(heading)
             summary = _nt_new(QtGui.QLabel, _nt_tr('%d targets  \u00b7  %s') % (
                 len(self._rows), 'Accented Alternates' if self._mode == 'alternates'
-                else 'Base Diacritics'))
+                else 'Ligature Diacritics' if self._mode == 'ligatures' else 'Base Diacritics'))
             summary.setStyleSheet(_nt_color('color:#6A596C;font-size:12px;'))
             layout.addWidget(summary)
             details = QtGui.QPlainTextEdit(dialog)
